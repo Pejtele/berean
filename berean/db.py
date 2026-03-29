@@ -185,6 +185,69 @@ def create_tables(conn: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_divergences_ref ON divergences(reference);
         CREATE INDEX IF NOT EXISTS idx_divergences_cat ON divergences(category);
+
+        -- ── Hebrew–Greek word alignment (CATSS) ─────────────────────────────
+        -- Word-level alignment between MT Hebrew and LXX Greek from the
+        -- CATSS (Computer Assisted Tools for Septuagint Studies) project.
+        -- Each row maps one Hebrew word to its Greek equivalent in a verse.
+        CREATE TABLE IF NOT EXISTS hebrew_greek_alignment (
+            id INTEGER PRIMARY KEY,
+            book TEXT,
+            chapter INTEGER,
+            verse INTEGER,
+            word_position INTEGER,
+            hebrew_word TEXT,
+            hebrew_strongs TEXT,
+            greek_word TEXT,
+            greek_strongs TEXT,
+            alignment_type TEXT,
+            confidence TEXT DEFAULT 'parsed',
+            notes TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_alignment_hebrew ON hebrew_greek_alignment(hebrew_strongs);
+        CREATE INDEX IF NOT EXISTS idx_alignment_greek ON hebrew_greek_alignment(greek_strongs);
+        CREATE INDEX IF NOT EXISTS idx_alignment_ref ON hebrew_greek_alignment(book, chapter, verse);
+        CREATE INDEX IF NOT EXISTS idx_alignment_hebrew_word ON hebrew_greek_alignment(hebrew_word);
+        CREATE INDEX IF NOT EXISTS idx_alignment_greek_word ON hebrew_greek_alignment(greek_word);
+
+        -- ── Claims Testing Framework ─────────────────────────────────────────
+        -- Tracks research claims, which passages are relevant to each claim,
+        -- and whether those passages have actually been examined. The
+        -- "self-research honesty module" — catches lazy thinking by flagging
+        -- claims where a verdict was declared but fewer than half the
+        -- relevant passages were examined.
+        CREATE TABLE IF NOT EXISTS claims (
+            id INTEGER PRIMARY KEY,
+            claim TEXT NOT NULL,
+            category TEXT,
+            origin TEXT,
+            status TEXT DEFAULT 'untested',
+            methodology TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS claim_coverage (
+            id INTEGER PRIMARY KEY,
+            claim_id INTEGER REFERENCES claims(id),
+            reference TEXT,
+            relevance TEXT,
+            examined INTEGER DEFAULT 0,
+            result TEXT,
+            notes TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_claim_coverage_claim ON claim_coverage(claim_id);
+
+        CREATE TABLE IF NOT EXISTS claim_examination (
+            id INTEGER PRIMARY KEY,
+            claim_id INTEGER REFERENCES claims(id),
+            reference TEXT,
+            evidence_type TEXT,
+            direction TEXT,
+            analysis TEXT,
+            strength TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_claim_exam_claim ON claim_examination(claim_id);
     """)
 
 
