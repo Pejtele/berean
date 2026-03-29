@@ -1,0 +1,596 @@
+/* Berean — Bible Evidence & Research Analysis Network */
+/* Clean, professional research tool stylesheet */
+
+/* === Reset & Base === */
+
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html {
+    font-size: 16px;
+    scroll-behavior: smooth;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
+                 Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+    color: #1a1a2e;
+    background: #fafafa;
+    line-height: 1.6;
+    padding: 0 1rem 3rem;
+}
+
+/* === Layout === */
+
+header,
+.search-bar,
+#error,
+#loading,
+#results,
+.divergence-browser {
+    max-width: 960px;
+    margin: 0 auto;
+}
+
+/* === Header === */
+
+header {
+    padding: 2.5rem 0 1rem;
+    text-align: center;
+    border-bottom: 2px solid #e0e0e0;
+    margin-bottom: 1.75rem;
+}
+
+header h1 {
+    font-size: 2.4rem;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    color: #1a1a2e;
+    text-transform: uppercase;
+}
+
+.subtitle {
+    font-size: 0.95rem;
+    color: #666;
+    letter-spacing: 0.04em;
+    margin-top: 0.25rem;
+}
+
+/* === Search Bar === */
+
+.search-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+}
+
+#search-form {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    gap: 0;
+}
+
+#search {
+    flex: 1;
+    padding: 0.65rem 1rem;
+    font-size: 1rem;
+    border: 1.5px solid #c8cfd8;
+    border-right: none;
+    border-radius: 6px 0 0 6px;
+    outline: none;
+    background: #fff;
+    color: #1a1a2e;
+    transition: border-color 0.15s;
+}
+
+#search:focus {
+    border-color: #4a90d9;
+}
+
+#search-form button[type="submit"] {
+    padding: 0.65rem 1.25rem;
+    font-size: 1rem;
+    font-weight: 600;
+    background: #2c5f8a;
+    color: #fff;
+    border: 1.5px solid #2c5f8a;
+    border-radius: 0 6px 6px 0;
+    cursor: pointer;
+    transition: background 0.15s;
+    white-space: nowrap;
+}
+
+#search-form button[type="submit"]:hover {
+    background: #1e4a6e;
+    border-color: #1e4a6e;
+}
+
+/* === Language Toggle === */
+
+.lang-toggle {
+    display: flex;
+    gap: 0;
+    border: 1.5px solid #c8cfd8;
+    border-radius: 6px;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.lang-btn {
+    padding: 0.5rem 0.9rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: #fff;
+    color: #555;
+    border: none;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+    letter-spacing: 0.05em;
+}
+
+.lang-btn:not(:last-child) {
+    border-right: 1.5px solid #c8cfd8;
+}
+
+.lang-btn.active {
+    background: #2c5f8a;
+    color: #fff;
+}
+
+.lang-btn:not(.active):hover {
+    background: #f0f0f0;
+}
+
+/* === Error & Loading === */
+
+.error {
+    background: #ffeaea;
+    color: #c0392b;
+    border: 1px solid #e8b4b4;
+    border-radius: 6px;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    font-size: 0.95rem;
+}
+
+.loading {
+    text-align: center;
+    color: #888;
+    font-size: 0.95rem;
+    padding: 1rem 0;
+    margin-bottom: 1rem;
+}
+
+/* === Panels === */
+
+.panel {
+    border-radius: 8px;
+    border: 1px solid #dde3ea;
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 1.25rem;
+}
+
+.panel h2 {
+    font-size: 1.05rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #333;
+    margin-bottom: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+/* MT Panel */
+.mt-panel {
+    background: #f0f4f8;
+    border-color: #c8d8e8;
+}
+
+/* LXX Panel */
+.lxx-panel {
+    background: #f0f8f4;
+    border-color: #b8ddc8;
+}
+
+/* Unmapped Panel */
+.unmapped-panel {
+    background: #f8f8f8;
+    border-color: #ddd;
+}
+
+.unmapped-note {
+    color: #777;
+    font-style: italic;
+    font-size: 0.95rem;
+}
+
+/* Translations Panel */
+.translations-panel {
+    background: #fff;
+    border-color: #dde3ea;
+}
+
+/* Divergence Panel */
+.divergence-panel {
+    background: #fff8e1;
+    border: 1.5px solid #f0c040;
+}
+
+.divergence-panel h2 {
+    color: #7a5a00;
+}
+
+/* === Hebrew & Greek Text === */
+
+.hebrew-text {
+    font-family: "SBL Hebrew", "Ezra SIL", "Cardo", "Times New Roman", serif;
+    font-size: 1.4em;
+    line-height: 1.8;
+    direction: rtl;
+    unicode-bidi: bidi-override;
+    color: #1a1a2e;
+    margin-bottom: 0.5rem;
+    word-spacing: 0.15em;
+}
+
+.greek-text {
+    font-family: "SBL Greek", "GFS Didot", "Cardo", "Palatino Linotype", "Georgia", serif;
+    font-size: 1.3em;
+    line-height: 1.8;
+    color: #1a1a2e;
+    margin-bottom: 0.5rem;
+}
+
+.transliteration {
+    font-style: italic;
+    color: #666;
+    font-size: 0.9rem;
+    margin-bottom: 0.75rem;
+    min-height: 0.5rem;
+}
+
+/* === Word Tables === */
+
+.word-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    margin-top: 0.5rem;
+}
+
+.word-table thead th {
+    background: rgba(0, 0, 0, 0.06);
+    color: #444;
+    font-weight: 700;
+    text-align: left;
+    padding: 0.45rem 0.65rem;
+    border-bottom: 2px solid rgba(0, 0, 0, 0.1);
+    white-space: nowrap;
+}
+
+.word-table tbody td {
+    padding: 0.4rem 0.65rem;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+    vertical-align: top;
+}
+
+.word-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.word-table tbody tr:hover {
+    background: rgba(0, 0, 0, 0.04);
+}
+
+/* Hebrew column in MT word table */
+#mt-words td:first-child {
+    font-family: "SBL Hebrew", "Ezra SIL", "Cardo", "Times New Roman", serif;
+    font-size: 1.15em;
+    direction: rtl;
+}
+
+/* Greek column in LXX word table */
+#lxx-words td:first-child {
+    font-family: "SBL Greek", "GFS Didot", "Cardo", "Georgia", serif;
+    font-size: 1.1em;
+}
+
+/* === Confidence Badge === */
+
+.confidence-badge {
+    display: inline-block;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 0.15rem 0.55rem;
+    border-radius: 20px;
+    vertical-align: middle;
+}
+
+.confidence-certain {
+    background: #d4edda;
+    color: #1a6b30;
+    border: 1px solid #b0d9bb;
+}
+
+.confidence-uncertain {
+    background: #fff3cd;
+    color: #7a5a00;
+    border: 1px solid #f0d080;
+}
+
+.confidence-unmapped,
+.confidence-unknown {
+    background: #f8d7da;
+    color: #8b1a2a;
+    border: 1px solid #e8b4ba;
+}
+
+/* === Divergence Panel Details === */
+
+.divergence-readings {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.reading {
+    flex: 1;
+    min-width: 200px;
+    padding: 0.6rem 0.85rem;
+    border-radius: 5px;
+    font-size: 0.93rem;
+    line-height: 1.5;
+}
+
+.mt-reading {
+    background: #e8eef4;
+    border: 1px solid #bdd0e0;
+}
+
+.lxx-reading {
+    background: #e8f4ee;
+    border: 1px solid #b0d8c0;
+}
+
+.divergence-detail {
+    font-size: 0.9rem;
+    margin-bottom: 0.5rem;
+    padding: 0.4rem 0.6rem;
+    background: rgba(255, 255, 255, 0.6);
+    border-radius: 4px;
+    border: 1px solid rgba(0,0,0,0.07);
+    line-height: 1.5;
+}
+
+.divergence-consensus {
+    font-size: 0.9rem;
+    margin-top: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    background: rgba(255, 255, 255, 0.7);
+    border-radius: 4px;
+    border-left: 3px solid #c8a000;
+    line-height: 1.5;
+}
+
+/* === Translations List === */
+
+.translation-entry {
+    padding: 0.55rem 0;
+    border-bottom: 1px solid #eee;
+    font-size: 0.93rem;
+    line-height: 1.5;
+}
+
+.translation-entry:last-child {
+    border-bottom: none;
+}
+
+.translation-lang {
+    color: #888;
+    font-size: 0.85em;
+}
+
+/* === Divergence Browser === */
+
+.divergence-browser {
+    margin-top: 2.5rem;
+    padding-top: 1.75rem;
+    border-top: 2px solid #e0e0e0;
+}
+
+.divergence-browser h2 {
+    font-size: 1.1rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #333;
+    margin-bottom: 1rem;
+}
+
+.browser-filters {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+}
+
+.browser-filters select {
+    padding: 0.45rem 0.75rem;
+    font-size: 0.9rem;
+    border: 1.5px solid #c8cfd8;
+    border-radius: 5px;
+    background: #fff;
+    color: #333;
+    cursor: pointer;
+    outline: none;
+}
+
+.browser-filters select:focus {
+    border-color: #4a90d9;
+}
+
+.browser-filters label {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.9rem;
+    color: #444;
+    cursor: pointer;
+    user-select: none;
+}
+
+.browser-filters input[type="checkbox"] {
+    cursor: pointer;
+    width: 1rem;
+    height: 1rem;
+}
+
+.divergence-browser-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+
+.divergence-browser-table thead th {
+    background: #f0f0f5;
+    color: #333;
+    font-weight: 700;
+    text-align: left;
+    padding: 0.55rem 0.8rem;
+    border-bottom: 2px solid #d0d0dd;
+    white-space: nowrap;
+}
+
+.divergence-browser-table tbody tr {
+    cursor: pointer;
+    transition: background 0.1s;
+}
+
+.divergence-browser-table tbody tr:nth-child(even) {
+    background: #f7f7fb;
+}
+
+.divergence-browser-table tbody tr:nth-child(odd) {
+    background: #fff;
+}
+
+.divergence-browser-table tbody tr:hover {
+    background: #e8eef8;
+}
+
+.divergence-browser-table tbody td {
+    padding: 0.5rem 0.8rem;
+    border-bottom: 1px solid #e8e8ee;
+    vertical-align: top;
+    line-height: 1.45;
+}
+
+.divergence-browser-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+/* Reference column — bold */
+.divergence-browser-table tbody td:first-child {
+    font-weight: 600;
+    color: #2c5f8a;
+    white-space: nowrap;
+}
+
+/* Category column — styled pill */
+.divergence-browser-table tbody td:nth-child(2) {
+    font-size: 0.82rem;
+    color: #555;
+    text-transform: capitalize;
+}
+
+/* === Responsive === */
+
+@media (max-width: 768px) {
+    header h1 {
+        font-size: 1.8rem;
+    }
+
+    .search-bar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    #search-form {
+        width: 100%;
+    }
+
+    .lang-toggle {
+        align-self: flex-start;
+    }
+
+    .divergence-readings {
+        flex-direction: column;
+    }
+
+    .reading {
+        min-width: 0;
+    }
+
+    .word-table {
+        font-size: 0.8rem;
+    }
+
+    .word-table thead th,
+    .word-table tbody td {
+        padding: 0.35rem 0.45rem;
+    }
+
+    .divergence-browser-table {
+        font-size: 0.82rem;
+    }
+
+    .divergence-browser-table thead th,
+    .divergence-browser-table tbody td {
+        padding: 0.4rem 0.5rem;
+    }
+
+    .panel {
+        padding: 1rem 1rem;
+    }
+
+    .hebrew-text {
+        font-size: 1.2em;
+    }
+
+    .greek-text {
+        font-size: 1.1em;
+    }
+}
+
+@media (max-width: 480px) {
+    body {
+        padding: 0 0.5rem 2rem;
+    }
+
+    header {
+        padding: 1.5rem 0 0.75rem;
+    }
+
+    header h1 {
+        font-size: 1.5rem;
+    }
+
+    /* Hide morph column on very small screens */
+    .word-table thead th:nth-child(3),
+    .word-table tbody td:nth-child(3) {
+        display: none;
+    }
+}

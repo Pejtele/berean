@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Berean — Bible Evidence &amp; Research Analysis Network</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header>
+        <h1>BEREAN</h1>
+        <p class="subtitle">Bible Evidence &amp; Research Analysis Network</p>
+    </header>
+
+    <div class="search-bar">
+        <form id="search-form">
+            <input type="text" id="search" placeholder="Enter reference (e.g., Deuteronomy 32:8, Pwt 32:8, Gen 1:1-3)" autofocus>
+            <button type="submit">Lookup</button>
+        </form>
+        <div class="lang-toggle">
+            <button id="lang-en" class="lang-btn">EN</button>
+            <button id="lang-pl" class="lang-btn active">PL</button>
+        </div>
+    </div>
+
+    <div id="error" class="error" style="display:none"></div>
+    <div id="loading" class="loading" style="display:none">Loading...</div>
+
+    <div id="results" style="display:none">
+        <!-- MT Panel -->
+        <section id="mt-panel" class="panel mt-panel">
+            <h2>MT (Masoretic Text)</h2>
+            <div id="mt-hebrew" class="hebrew-text" dir="rtl"></div>
+            <div id="mt-transliteration" class="transliteration"></div>
+            <table id="mt-words" class="word-table">
+                <thead><tr><th>Hebrew</th><th>Strong's</th><th>Morph</th><th>Gloss</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </section>
+
+        <!-- LXX Panel -->
+        <section id="lxx-panel" class="panel lxx-panel">
+            <h2>LXX (Septuagint) <span id="lxx-confidence" class="confidence-badge"></span></h2>
+            <div id="lxx-greek" class="greek-text"></div>
+            <div id="lxx-transliteration" class="transliteration"></div>
+            <table id="lxx-words" class="word-table">
+                <thead><tr><th>Greek</th><th>Strong's</th><th>Morph</th><th>Gloss</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </section>
+
+        <!-- Unmapped note (shown instead of LXX when no mapping) -->
+        <section id="unmapped-panel" class="panel unmapped-panel" style="display:none">
+            <h2>LXX (Septuagint)</h2>
+            <p id="unmapped-note" class="unmapped-note"></p>
+        </section>
+
+        <!-- Translations Panel -->
+        <section id="translations-panel" class="panel translations-panel">
+            <h2>Translations</h2>
+            <div id="translations-list"></div>
+        </section>
+
+        <!-- Divergence Alert -->
+        <section id="divergence-panel" class="panel divergence-panel" style="display:none">
+            <h2>&#9888; Known Divergence (<span id="div-category"></span>)</h2>
+            <div class="divergence-readings">
+                <div class="reading mt-reading">
+                    <strong>MT:</strong> <span id="div-mt-reading"></span>
+                </div>
+                <div class="reading lxx-reading">
+                    <strong>LXX:</strong> <span id="div-lxx-reading"></span>
+                </div>
+            </div>
+            <div id="div-dss" class="divergence-detail" style="display:none">
+                <strong>DSS:</strong> <span id="div-dss-text"></span>
+            </div>
+            <div id="div-nt" class="divergence-detail" style="display:none">
+                <strong>NT:</strong> <span id="div-nt-text"></span>
+                (<span id="div-nt-follows"></span>)
+            </div>
+            <div id="div-consensus" class="divergence-consensus">
+                <strong>Scholarly consensus:</strong> <span id="div-consensus-text"></span>
+            </div>
+        </section>
+    </div>
+
+    <!-- Divergence Browser -->
+    <section class="divergence-browser">
+        <h2>Divergence Index</h2>
+        <div class="browser-filters">
+            <select id="category-filter">
+                <option value="">All categories</option>
+                <option value="divine_council">Divine Council</option>
+                <option value="christological">Christological</option>
+                <option value="chronological">Chronological</option>
+                <option value="structural">Structural</option>
+                <option value="other">Other</option>
+            </select>
+            <label><input type="checkbox" id="dss-filter"> Has DSS witness</label>
+        </div>
+        <table id="divergence-table" class="divergence-browser-table">
+            <thead><tr><th>Reference</th><th>Category</th><th>MT Reading</th><th>LXX Reading</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </section>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
