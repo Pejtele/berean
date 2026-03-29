@@ -1,0 +1,42 @@
+[
+    {
+        "claim": "The Sethite view of Genesis 6:2 is well-supported",
+        "category": "theological",
+        "origin": "Common evangelical teaching",
+        "coverage": [
+            {"reference": "GEN.6.2", "relevance": "directly_relevant"},
+            {"reference": "GEN.6.4", "relevance": "directly_relevant"},
+            {"reference": "JOB.1.6", "relevance": "directly_relevant"},
+            {"reference": "JOB.2.1", "relevance": "directly_relevant"},
+            {"reference": "JOB.38.7", "relevance": "directly_relevant"},
+            {"reference": "PSA.82.1", "relevance": "possibly_relevant"},
+            {"reference": "DEU.32.8", "relevance": "possibly_relevant"}
+        ]
+    },
+    {
+        "claim": "The millennium in Revelation 20 is a literal 1000 years",
+        "category": "theological",
+        "origin": "Premillennial eschatology",
+        "coverage": [
+            {"reference": "REV.20.2", "relevance": "directly_relevant"},
+            {"reference": "REV.20.4", "relevance": "directly_relevant"},
+            {"reference": "REV.20.6", "relevance": "directly_relevant"},
+            {"reference": "PSA.90.4", "relevance": "possibly_relevant"},
+            {"reference": "2PE.3.8", "relevance": "possibly_relevant"}
+        ]
+    },
+    {
+        "claim": "The LXX preserves the original OT text more faithfully than the MT",
+        "category": "textual",
+        "origin": "LXX-priority scholarship",
+        "coverage": [
+            {"reference": "DEU.32.8", "relevance": "directly_relevant"},
+            {"reference": "DEU.32.43", "relevance": "directly_relevant"},
+            {"reference": "PSA.22.16", "relevance": "directly_relevant"},
+            {"reference": "ISA.7.14", "relevance": "directly_relevant"},
+            {"reference": "ISA.53.11", "relevance": "directly_relevant"},
+            {"reference": "GEN.4.8", "relevance": "directly_relevant"},
+            {"reference": "1SA.17.4", "relevance": "possibly_relevant"}
+        ]
+    }
+]
