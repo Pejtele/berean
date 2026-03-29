@@ -287,6 +287,49 @@ def create_tables(conn: sqlite3.Connection) -> None:
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
         CREATE INDEX IF NOT EXISTS idx_chat_messages_ws ON chat_messages(workspace_id, created_at);
+
+        -- ── Investigation Canvas ─────────────────────────────────────────────
+        -- Workspaces group canvas nodes for different research projects.
+        CREATE TABLE IF NOT EXISTS workspaces (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            workspace_type TEXT DEFAULT 'general',  -- "biblical", "investigation", "general"
+            description TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
+        -- Canvas nodes: draggable cards on the investigation canvas.
+        -- Each node has a type, position, size, and JSON content payload.
+        CREATE TABLE IF NOT EXISTS canvas_nodes (
+            id INTEGER PRIMARY KEY,
+            workspace_id INTEGER REFERENCES workspaces(id) ON DELETE CASCADE,
+            node_type TEXT NOT NULL,  -- "verse", "document", "note", "divergence", "atc", "entity"
+            reference_id TEXT,        -- verse ref, document id, entity id
+            x REAL NOT NULL DEFAULT 100,
+            y REAL NOT NULL DEFAULT 100,
+            width REAL DEFAULT 280,
+            height REAL DEFAULT 200,
+            content TEXT NOT NULL,    -- JSON: {title, body, extra...}
+            color TEXT DEFAULT '#ffffff',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_canvas_nodes_ws ON canvas_nodes(workspace_id);
+
+        -- Canvas connections: directed edges between nodes.
+        CREATE TABLE IF NOT EXISTS canvas_connections (
+            id INTEGER PRIMARY KEY,
+            workspace_id INTEGER REFERENCES workspaces(id) ON DELETE CASCADE,
+            from_node_id INTEGER REFERENCES canvas_nodes(id) ON DELETE CASCADE,
+            to_node_id INTEGER REFERENCES canvas_nodes(id) ON DELETE CASCADE,
+            label TEXT,
+            color TEXT DEFAULT '#cc0000'
+        );
+        CREATE INDEX IF NOT EXISTS idx_canvas_conn_ws ON canvas_connections(workspace_id);
+
+        -- Insert default workspace if none exists
+        INSERT OR IGNORE INTO workspaces (id, name, workspace_type, description)
+        VALUES (1, 'Biblical Research', 'biblical', 'Default workspace for biblical textual criticism');
     """)
 
 

@@ -1,6 +1,8 @@
 // Berean Web UI — Bible Evidence & Research Analysis Network
 
 let currentLang = 'pl';  // Default language
+let lastLookupRef = '';   // Last parallel lookup reference
+let lastLookupData = null; // Last parallel lookup result data
 
 // === Reader State ===
 let readerBook = null;
@@ -29,6 +31,8 @@ async function doLookup(reference) {
             throw new Error(err.detail || 'Lookup failed');
         }
         const data = await response.json();
+        lastLookupRef = reference;
+        lastLookupData = data;
         renderResults(data);
         document.getElementById('results').style.display = 'block';
     } catch (err) {
@@ -268,10 +272,10 @@ function showSection(section) {
     });
     const sectionEl = document.getElementById('section-' + section);
     if (sectionEl) {
-        sectionEl.style.display = 'flex';
-        // app-section uses flex for column layout in the reader
-        // but other sections just need block-level flow
-        if (section !== 'reader') {
+        // Reader uses flex for column layout, canvas uses flex for toolbar+container
+        if (section === 'reader' || section === 'canvas') {
+            sectionEl.style.display = 'flex';
+        } else {
             sectionEl.style.display = 'block';
         }
     }
@@ -286,6 +290,11 @@ function showSection(section) {
     }
     if (section === 'claims' && !claimsLoaded) {
         loadClaims();
+    }
+    if (section === 'canvas' && !canvasLoaded) {
+        loadCanvasWorkspaces();
+        loadCanvas(canvasCurrentWorkspace);
+        canvasLoaded = true;
     }
 }
 
@@ -1771,6 +1780,453 @@ document.getElementById('chat-input').addEventListener('input', (e) => {
 
 document.getElementById('chat-clear').addEventListener('click', () => {
     clearChatHistory();
+});
+
+
+// === Investigation Canvas ===
+
+let canvasNodes = {};           // {id: {el, data}}
+let canvasConnectionsData = []; // cached connection array
+let canvasZoom = 1.0;
+let canvasDragging = null;      // {nodeId, offsetX, offsetY}
+let connectingFrom = null;      // node ID when drawing a connection
+let canvasCurrentWorkspace = 1;
+let canvasLoaded = false;
+let canvasSaveTimeout = null;
+
+async function loadCanvasWorkspaces() {
+    try {
+        const resp = await fetch('/api/workspaces');
+        const workspaces = await resp.json();
+        const select = document.getElementById('canvas-workspace-select');
+        select.innerHTML = '';
+        workspaces.forEach(ws => {
+            const opt = document.createElement('option');
+            opt.value = ws.id;
+            opt.textContent = ws.name;
+            if (ws.id === canvasCurrentWorkspace) opt.selected = true;
+            select.appendChild(opt);
+        });
+    } catch (err) {
+        console.error('Failed to load workspaces:', err);
+    }
+}
+
+document.getElementById('canvas-workspace-select').addEventListener('change', (e) => {
+    canvasCurrentWorkspace = parseInt(e.target.value);
+    loadCanvas(canvasCurrentWorkspace);
+});
+
+async function loadCanvas(workspaceId) {
+    try {
+        const resp = await fetch(`/api/canvas/${workspaceId}/nodes`);
+        const data = await resp.json();
+        renderCanvas(data.nodes, data.connections);
+    } catch (err) {
+        console.error('Failed to load canvas:', err);
+    }
+}
+
+function renderCanvas(nodes, connections) {
+    const container = document.getElementById('canvas-nodes');
+    container.innerHTML = '';
+    canvasNodes = {};
+
+    nodes.forEach(node => {
+        const el = createNodeElement(node);
+        container.appendChild(el);
+        canvasNodes[node.id] = { el, data: node };
+    });
+
+    canvasConnectionsData = connections || [];
+    renderCanvasConnections();
+}
+
+function createNodeElement(node) {
+    const el = document.createElement('div');
+    el.className = `canvas-node canvas-node-${node.node_type}`;
+    el.dataset.nodeId = node.id;
+    el.style.left = `${node.x}px`;
+    el.style.top = `${node.y}px`;
+    el.style.width = `${node.width || 280}px`;
+
+    const content = typeof node.content === 'string' ? JSON.parse(node.content) : node.content;
+
+    el.innerHTML = `
+        <div class="node-header" data-node-id="${node.id}">
+            <span class="node-type-badge">${escapeHtml(node.node_type)}</span>
+            <span class="node-title">${escapeHtml(content.title || '')}</span>
+            <div class="node-actions">
+                <button class="node-connect-btn" data-node-id="${node.id}" title="Draw connection">&#10230;</button>
+                <button class="node-delete-btn" data-node-id="${node.id}" title="Delete">&times;</button>
+            </div>
+        </div>
+        <div class="node-body" data-node-id="${node.id}">${escapeHtml(content.body || '').substring(0, 500)}</div>
+    `;
+
+    // Drag via header
+    const header = el.querySelector('.node-header');
+    header.addEventListener('mousedown', (e) => {
+        if (e.target.tagName === 'BUTTON') return;
+        const rect = document.getElementById('canvas-container').getBoundingClientRect();
+        canvasDragging = {
+            nodeId: node.id,
+            offsetX: e.clientX / canvasZoom - node.x,
+            offsetY: e.clientY / canvasZoom - node.y,
+            scrollLeft: document.getElementById('canvas-container').scrollLeft,
+            scrollTop: document.getElementById('canvas-container').scrollTop,
+        };
+        el.style.zIndex = '1000';
+        el.classList.add('dragging');
+        e.preventDefault();
+    });
+
+    // Delete handler
+    el.querySelector('.node-delete-btn').addEventListener('click', () => {
+        deleteCanvasNode(node.id);
+    });
+
+    // Connect handler
+    el.querySelector('.node-connect-btn').addEventListener('click', () => {
+        if (connectingFrom === null) {
+            connectingFrom = node.id;
+            el.classList.add('connecting');
+            document.getElementById('canvas-cancel-connect').style.display = 'inline-flex';
+        } else if (connectingFrom !== node.id) {
+            createCanvasConnection(connectingFrom, node.id);
+            cancelCanvasConnect();
+        }
+    });
+
+    // Double-click body to edit (note nodes)
+    el.querySelector('.node-body').addEventListener('dblclick', (e) => {
+        const bodyEl = e.currentTarget;
+        if (bodyEl.contentEditable === 'true') return;
+        bodyEl.contentEditable = 'true';
+        bodyEl.classList.add('editing');
+        bodyEl.focus();
+
+        const saveEdit = () => {
+            bodyEl.contentEditable = 'false';
+            bodyEl.classList.remove('editing');
+            const newBody = bodyEl.textContent.trim();
+            const nodeData = canvasNodes[node.id]?.data;
+            if (nodeData) {
+                const currentContent = typeof nodeData.content === 'string'
+                    ? JSON.parse(nodeData.content) : nodeData.content;
+                currentContent.body = newBody;
+                nodeData.content = currentContent;
+                saveCanvasNodeContent(node.id, currentContent);
+            }
+        };
+
+        bodyEl.addEventListener('blur', saveEdit, { once: true });
+        bodyEl.addEventListener('keydown', (ke) => {
+            if (ke.key === 'Escape') {
+                bodyEl.blur();
+            }
+        });
+    });
+
+    return el;
+}
+
+// Mouse move handler for dragging
+document.addEventListener('mousemove', (e) => {
+    if (!canvasDragging) return;
+
+    const { nodeId, offsetX, offsetY } = canvasDragging;
+    const container = document.getElementById('canvas-container');
+    const newX = Math.max(0, e.clientX / canvasZoom - offsetX + (container.scrollLeft - canvasDragging.scrollLeft) / canvasZoom);
+    const newY = Math.max(0, e.clientY / canvasZoom - offsetY + (container.scrollTop - canvasDragging.scrollTop) / canvasZoom);
+
+    const nodeInfo = canvasNodes[nodeId];
+    if (!nodeInfo) return;
+    nodeInfo.el.style.left = `${newX}px`;
+    nodeInfo.el.style.top = `${newY}px`;
+    nodeInfo.data.x = newX;
+    nodeInfo.data.y = newY;
+    renderCanvasConnections();
+});
+
+document.addEventListener('mouseup', () => {
+    if (!canvasDragging) return;
+    const { nodeId } = canvasDragging;
+    const nodeInfo = canvasNodes[nodeId];
+    if (nodeInfo) {
+        nodeInfo.el.style.zIndex = '';
+        nodeInfo.el.classList.remove('dragging');
+        saveCanvasNodePosition(nodeId, nodeInfo.data.x, nodeInfo.data.y);
+    }
+    canvasDragging = null;
+});
+
+function saveCanvasNodePosition(nodeId, x, y) {
+    clearTimeout(canvasSaveTimeout);
+    canvasSaveTimeout = setTimeout(async () => {
+        try {
+            await fetch(`/api/canvas/${canvasCurrentWorkspace}/nodes/${nodeId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ x: Math.round(x), y: Math.round(y) }),
+            });
+        } catch (err) {
+            console.error('Failed to save node position:', err);
+        }
+    }, 300);
+}
+
+async function saveCanvasNodeContent(nodeId, content) {
+    try {
+        await fetch(`/api/canvas/${canvasCurrentWorkspace}/nodes/${nodeId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content }),
+        });
+    } catch (err) {
+        console.error('Failed to save node content:', err);
+    }
+}
+
+function renderCanvasConnections() {
+    const svg = document.getElementById('canvas-connections');
+    // Keep the defs element
+    const defs = svg.querySelector('defs');
+    svg.innerHTML = '';
+    if (defs) svg.appendChild(defs);
+
+    (canvasConnectionsData || []).forEach(conn => {
+        const fromNode = canvasNodes[conn.from_node_id];
+        const toNode = canvasNodes[conn.to_node_id];
+        if (!fromNode || !toNode) return;
+
+        const fromX = fromNode.data.x + (fromNode.data.width || 280) / 2;
+        const fromY = fromNode.data.y + 20;
+        const toX = toNode.data.x + (toNode.data.width || 280) / 2;
+        const toY = toNode.data.y + 20;
+
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', fromX);
+        line.setAttribute('y1', fromY);
+        line.setAttribute('x2', toX);
+        line.setAttribute('y2', toY);
+        line.setAttribute('stroke', conn.color || '#cc0000');
+        line.setAttribute('stroke-width', '2');
+        line.setAttribute('marker-end', 'url(#arrowhead)');
+        line.setAttribute('data-conn-id', conn.id);
+        line.classList.add('canvas-connection-line');
+        svg.appendChild(line);
+
+        // Label
+        if (conn.label) {
+            const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+            text.setAttribute('x', (fromX + toX) / 2);
+            text.setAttribute('y', (fromY + toY) / 2 - 8);
+            text.setAttribute('text-anchor', 'middle');
+            text.setAttribute('class', 'connection-label');
+            text.textContent = conn.label;
+            svg.appendChild(text);
+        }
+
+        // Click to delete connection
+        line.addEventListener('dblclick', async () => {
+            if (!confirm('Delete this connection?')) return;
+            try {
+                await fetch(`/api/canvas/${canvasCurrentWorkspace}/connections/${conn.id}`, { method: 'DELETE' });
+                canvasConnectionsData = canvasConnectionsData.filter(c => c.id !== conn.id);
+                renderCanvasConnections();
+            } catch (err) {
+                console.error('Failed to delete connection:', err);
+            }
+        });
+    });
+}
+
+// Add note button
+document.getElementById('canvas-add-note').addEventListener('click', async () => {
+    const title = prompt('Note title:');
+    if (!title) return;
+    try {
+        const container = document.getElementById('canvas-container');
+        const resp = await fetch(`/api/canvas/${canvasCurrentWorkspace}/nodes`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                node_type: 'note',
+                content: { title, body: '' },
+                x: 100 + Math.round(Math.random() * 400) + container.scrollLeft,
+                y: 100 + Math.round(Math.random() * 300) + container.scrollTop,
+            }),
+        });
+        if (resp.ok) {
+            loadCanvas(canvasCurrentWorkspace);
+            showToast('Note added');
+        }
+    } catch (err) {
+        console.error('Failed to add note:', err);
+    }
+});
+
+async function deleteCanvasNode(nodeId) {
+    if (!confirm('Delete this node?')) return;
+    try {
+        await fetch(`/api/canvas/${canvasCurrentWorkspace}/nodes/${nodeId}`, { method: 'DELETE' });
+        loadCanvas(canvasCurrentWorkspace);
+        showToast('Node deleted');
+    } catch (err) {
+        console.error('Failed to delete node:', err);
+    }
+}
+
+async function createCanvasConnection(fromId, toId) {
+    const label = prompt('Connection label (optional):') || null;
+    try {
+        const resp = await fetch(`/api/canvas/${canvasCurrentWorkspace}/connections`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ from_node_id: fromId, to_node_id: toId, label }),
+        });
+        if (resp.ok) {
+            loadCanvas(canvasCurrentWorkspace);
+            showToast('Connection added');
+        }
+    } catch (err) {
+        console.error('Failed to create connection:', err);
+    }
+}
+
+function cancelCanvasConnect() {
+    if (connectingFrom !== null) {
+        const el = document.querySelector('.canvas-node.connecting');
+        if (el) el.classList.remove('connecting');
+        connectingFrom = null;
+        document.getElementById('canvas-cancel-connect').style.display = 'none';
+    }
+}
+
+document.getElementById('canvas-cancel-connect').addEventListener('click', cancelCanvasConnect);
+
+// Zoom controls
+document.getElementById('canvas-zoom-in').addEventListener('click', () => {
+    canvasZoom = Math.min(canvasZoom * 1.2, 3.0);
+    applyCanvasZoom();
+});
+document.getElementById('canvas-zoom-out').addEventListener('click', () => {
+    canvasZoom = Math.max(canvasZoom / 1.2, 0.3);
+    applyCanvasZoom();
+});
+document.getElementById('canvas-zoom-reset').addEventListener('click', () => {
+    canvasZoom = 1.0;
+    applyCanvasZoom();
+});
+
+function applyCanvasZoom() {
+    const nodesContainer = document.getElementById('canvas-nodes');
+    nodesContainer.style.transform = `scale(${canvasZoom})`;
+    nodesContainer.style.transformOrigin = '0 0';
+    const svg = document.getElementById('canvas-connections');
+    svg.style.transform = `scale(${canvasZoom})`;
+    svg.style.transformOrigin = '0 0';
+    document.getElementById('canvas-zoom-level').textContent = `${Math.round(canvasZoom * 100)}%`;
+}
+
+// Pin to Canvas: generic function callable from other tabs
+async function pinToCanvas(nodeType, content, referenceId) {
+    const container = document.getElementById('canvas-container');
+    try {
+        const resp = await fetch(`/api/canvas/${canvasCurrentWorkspace}/nodes`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                node_type: nodeType,
+                content: content,
+                reference_id: referenceId || null,
+                x: 100 + Math.round(Math.random() * 400),
+                y: 100 + Math.round(Math.random() * 300),
+            }),
+        });
+        if (resp.ok) {
+            showToast('Pinned to Canvas');
+            // Reload canvas if currently visible
+            if (document.getElementById('section-canvas').style.display !== 'none') {
+                loadCanvas(canvasCurrentWorkspace);
+            } else {
+                canvasLoaded = false; // Force reload on next visit
+            }
+        }
+    } catch (err) {
+        showToast('Failed to pin: ' + err.message);
+    }
+}
+
+
+// === Pin to Canvas button handlers ===
+
+// Pin verse from Parallel Lookup
+document.getElementById('pin-verse-btn').addEventListener('click', () => {
+    if (!lastLookupData || !lastLookupRef) {
+        showToast('No verse loaded to pin');
+        return;
+    }
+    const d = lastLookupData;
+    const mtText = d.mt ? d.mt.hebrew || '' : '';
+    const lxxText = d.lxx ? d.lxx.greek || '' : '';
+    const body = [];
+    if (mtText) body.push('MT: ' + mtText);
+    if (lxxText) body.push('LXX: ' + lxxText);
+    const translations = (d.translations || []).map(t => `${t.translation_id}: ${t.verse_text}`).slice(0, 3);
+    body.push(...translations);
+    pinToCanvas('verse', {
+        title: lastLookupRef,
+        body: body.join('\n'),
+    }, lastLookupRef);
+});
+
+// Pin divergence from Parallel Lookup
+document.getElementById('pin-divergence-btn').addEventListener('click', () => {
+    if (!lastLookupData || !lastLookupData.divergence) {
+        showToast('No divergence data to pin');
+        return;
+    }
+    const div = lastLookupData.divergence;
+    const body = [
+        'MT: ' + (div.mt_reading || ''),
+        'LXX: ' + (div.lxx_reading || ''),
+    ];
+    if (div.dss_witness) body.push('DSS: ' + div.dss_witness);
+    if (div.scholarly_consensus) body.push('Consensus: ' + div.scholarly_consensus);
+    pinToCanvas('divergence', {
+        title: div.reference || lastLookupRef,
+        body: body.join('\n'),
+        category: div.category,
+    }, div.reference || lastLookupRef);
+});
+
+// Pin word study
+document.getElementById('pin-wordstudy-btn').addEventListener('click', () => {
+    if (!wsCurrentStrongs) {
+        showToast('No word study loaded to pin');
+        return;
+    }
+    const headerText = document.getElementById('ws-header').textContent || wsCurrentStrongs;
+    pinToCanvas('note', {
+        title: wsCurrentStrongs + ' Word Study',
+        body: headerText,
+    }, wsCurrentStrongs);
+});
+
+// Pin document from modal
+document.getElementById('doc-modal-pin').addEventListener('click', () => {
+    const title = document.getElementById('doc-modal-title').textContent;
+    const text = document.getElementById('doc-modal-text').textContent;
+    if (!title || title === 'Loading...') {
+        showToast('No document loaded to pin');
+        return;
+    }
+    pinToCanvas('document', {
+        title: title,
+        body: text.substring(0, 500),
+    }, null);
 });
 
 

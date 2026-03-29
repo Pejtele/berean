@@ -2302,6 +2302,326 @@ body {
     }
 }
 
+/* === Investigation Canvas === */
+
+#section-canvas {
+    flex-direction: column;
+    padding: 0;
+}
+
+.canvas-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    background: #fff;
+    border-bottom: 1px solid #dde3ea;
+    flex-shrink: 0;
+}
+
+.canvas-toolbar select {
+    padding: 0.35rem 0.5rem;
+    font-size: 0.85rem;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    background: #fff;
+    cursor: pointer;
+}
+
+.canvas-toolbar-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.35rem 0.6rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    background: #f5f5fa;
+    color: #444;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.canvas-toolbar-btn:hover {
+    background: #e8e8f0;
+}
+
+.canvas-cancel-btn {
+    background: #fff0f0;
+    color: #cc0000;
+    border-color: #cc0000;
+}
+
+.canvas-cancel-btn:hover {
+    background: #ffe0e0;
+}
+
+.canvas-zoom-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-left: auto;
+}
+
+#canvas-zoom-level {
+    font-size: 0.8rem;
+    color: #666;
+    min-width: 3rem;
+    text-align: center;
+}
+
+.canvas-container {
+    position: relative;
+    flex: 1;
+    overflow: auto;
+    background:
+        radial-gradient(circle, #ddd 1px, transparent 1px);
+    background-size: 20px 20px;
+    background-color: #f8f8fc;
+    min-height: 0;
+}
+
+.canvas-svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 5000px;
+    height: 5000px;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.canvas-svg line {
+    pointer-events: stroke;
+    cursor: pointer;
+}
+
+.canvas-svg line:hover {
+    stroke-width: 4;
+}
+
+.connection-label {
+    font-size: 0.75rem;
+    fill: #333;
+    pointer-events: none;
+}
+
+#canvas-nodes {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 5000px;
+    height: 5000px;
+    z-index: 2;
+}
+
+/* === Canvas Nodes === */
+
+.canvas-node {
+    position: absolute;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    min-width: 200px;
+    max-width: 400px;
+    cursor: default;
+    transition: box-shadow 0.15s;
+    overflow: hidden;
+}
+
+.canvas-node:hover {
+    box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+}
+
+.canvas-node.dragging {
+    box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+    opacity: 0.9;
+}
+
+.canvas-node.connecting {
+    box-shadow: 0 0 0 3px #cc0000;
+}
+
+.node-header {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.5rem;
+    background: #f8f8fc;
+    border-bottom: 1px solid #eee;
+    cursor: grab;
+    user-select: none;
+}
+
+.node-header:active {
+    cursor: grabbing;
+}
+
+.node-type-badge {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.15rem 0.4rem;
+    border-radius: 3px;
+    background: #eee;
+    color: #555;
+    flex-shrink: 0;
+}
+
+.node-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #333;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+}
+
+.node-actions {
+    display: flex;
+    gap: 0.2rem;
+    flex-shrink: 0;
+}
+
+.node-actions button {
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    border-radius: 3px;
+    color: #888;
+    cursor: pointer;
+    font-size: 1rem;
+    transition: background 0.15s, color 0.15s;
+}
+
+.node-actions button:hover {
+    background: #eee;
+    color: #333;
+}
+
+.node-delete-btn:hover {
+    background: #fee !important;
+    color: #cc0000 !important;
+}
+
+.node-connect-btn:hover {
+    background: #e8f4ff !important;
+    color: #2c5f8a !important;
+}
+
+.node-body {
+    padding: 0.5rem;
+    font-size: 0.82rem;
+    color: #444;
+    line-height: 1.5;
+    max-height: 200px;
+    overflow-y: auto;
+    word-break: break-word;
+    white-space: pre-wrap;
+}
+
+.node-body.editing {
+    outline: 2px solid #4a90d9;
+    outline-offset: -2px;
+    background: #fffff5;
+    min-height: 60px;
+}
+
+/* Node type color accents */
+.canvas-node-verse {
+    border-left: 4px solid #2c5f8a;
+}
+.canvas-node-verse .node-type-badge {
+    background: #dce8f2;
+    color: #2c5f8a;
+}
+
+.canvas-node-document {
+    border-left: 4px solid #6a3d9a;
+}
+.canvas-node-document .node-type-badge {
+    background: #ede4f5;
+    color: #6a3d9a;
+}
+
+.canvas-node-note {
+    border-left: 4px solid #f0c040;
+}
+.canvas-node-note .node-type-badge {
+    background: #fef7dc;
+    color: #8a6d00;
+}
+
+.canvas-node-divergence {
+    border-left: 4px solid #cc0000;
+}
+.canvas-node-divergence .node-type-badge {
+    background: #fde0e0;
+    color: #cc0000;
+}
+
+.canvas-node-atc {
+    border-left: 4px solid #e67e22;
+}
+.canvas-node-atc .node-type-badge {
+    background: #fdf0e0;
+    color: #a85d15;
+}
+
+.canvas-node-entity {
+    border-left: 4px solid #27ae60;
+}
+.canvas-node-entity .node-type-badge {
+    background: #dcf5e7;
+    color: #1a7a42;
+}
+
+/* Pin to Canvas button (used in other tabs) */
+.pin-canvas-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.3rem 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: #f5f5fa;
+    color: #666;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+
+.pin-canvas-btn:hover {
+    background: #e0e8f0;
+    color: #2c5f8a;
+    border-color: #2c5f8a;
+}
+
+.pin-canvas-btn svg {
+    flex-shrink: 0;
+}
+
+.pin-container {
+    margin-top: 0.5rem;
+    text-align: right;
+}
+
+.ws-header-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
 @media (max-width: 480px) {
     .app-section {
         padding: 0.75rem;

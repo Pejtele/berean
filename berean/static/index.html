@@ -75,6 +75,7 @@
                 <button class="nav-btn" data-section="parallel-lookup" onclick="showSection('parallel-lookup')">Parallel Lookup</button>
                 <button class="nav-btn" data-section="word-study" onclick="showSection('word-study')">Word Study</button>
                 <button class="nav-btn" data-section="claims" onclick="showSection('claims')">Claims</button>
+                <button class="nav-btn" data-section="canvas" onclick="showSection('canvas')">Canvas</button>
             </nav>
 
             <!-- ===== Section: Bible Reader (NEW) ===== -->
@@ -145,6 +146,14 @@
                         <div id="translations-list"></div>
                     </section>
 
+                    <!-- Pin to Canvas -->
+                    <div id="pin-verse-container" class="pin-container">
+                        <button id="pin-verse-btn" class="pin-canvas-btn" title="Pin this verse to the investigation canvas">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L12 22"/><path d="M17 7L7 7"/><circle cx="12" cy="2" r="1"/></svg>
+                            Pin to Canvas
+                        </button>
+                    </div>
+
                     <!-- Divergence Alert -->
                     <section id="divergence-panel" class="panel divergence-panel" style="display:none">
                         <h2>&#9888; Known Divergence (<span id="div-category"></span>)</h2>
@@ -166,6 +175,10 @@
                         <div id="div-consensus" class="divergence-consensus">
                             <strong>Scholarly consensus:</strong> <span id="div-consensus-text"></span>
                         </div>
+                        <button id="pin-divergence-btn" class="pin-canvas-btn" title="Pin divergence to canvas">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L12 22"/><path d="M17 7L7 7"/><circle cx="12" cy="2" r="1"/></svg>
+                            Pin to Canvas
+                        </button>
                     </section>
                 </div>
 
@@ -206,7 +219,13 @@
 
                     <!-- Word study results -->
                     <div id="ws-results" style="display:none">
-                        <div id="ws-header" class="ws-header"></div>
+                        <div class="ws-header-row">
+                            <div id="ws-header" class="ws-header"></div>
+                            <button id="pin-wordstudy-btn" class="pin-canvas-btn" title="Pin word study to canvas">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L12 22"/><path d="M17 7L7 7"/><circle cx="12" cy="2" r="1"/></svg>
+                                Pin to Canvas
+                            </button>
+                        </div>
 
                         <table id="ws-occurrences" class="ws-table">
                             <thead><tr><th>Reference</th><th>Word</th><th>Gloss</th><th>Verse Text</th></tr></thead>
@@ -361,6 +380,34 @@
                     </form>
                 </section>
             </div>
+
+            <!-- ===== Section: Investigation Canvas ===== -->
+            <div id="section-canvas" class="app-section" style="display:none">
+                <div class="canvas-toolbar">
+                    <select id="canvas-workspace-select"></select>
+                    <button id="canvas-add-note" class="canvas-toolbar-btn" title="Add note">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        Note
+                    </button>
+                    <div class="canvas-zoom-controls">
+                        <button id="canvas-zoom-out" class="canvas-toolbar-btn" title="Zoom out">-</button>
+                        <span id="canvas-zoom-level">100%</span>
+                        <button id="canvas-zoom-in" class="canvas-toolbar-btn" title="Zoom in">+</button>
+                        <button id="canvas-zoom-reset" class="canvas-toolbar-btn" title="Reset zoom">Reset</button>
+                    </div>
+                    <button id="canvas-cancel-connect" class="canvas-toolbar-btn canvas-cancel-btn" style="display:none" title="Cancel connection">Cancel</button>
+                </div>
+                <div id="canvas-container" class="canvas-container">
+                    <svg id="canvas-connections" class="canvas-svg">
+                        <defs>
+                            <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+                                <polygon points="0 0, 10 3.5, 0 7" fill="#cc0000"/>
+                            </marker>
+                        </defs>
+                    </svg>
+                    <div id="canvas-nodes"></div>
+                </div>
+            </div>
         </main>
 
         <!-- ── Chat Panel ── -->
@@ -416,6 +463,10 @@
             </div>
             <div id="doc-modal-text" class="doc-modal-text"></div>
             <div class="doc-modal-actions">
+                <button id="doc-modal-pin" class="pin-canvas-btn" title="Pin document to canvas">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L12 22"/><path d="M17 7L7 7"/><circle cx="12" cy="2" r="1"/></svg>
+                    Pin to Canvas
+                </button>
                 <button id="doc-modal-delete" class="doc-modal-delete-btn">Delete</button>
             </div>
         </div>

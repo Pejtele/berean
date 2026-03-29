@@ -27,6 +27,11 @@ from berean.investigate.claims import (
     add_claim, add_coverage, auto_coverage, examine,
     claim_status, claim_coverage_report, undertested_claims, list_claims,
 )
+from berean.core.canvas import (
+    list_nodes, create_node, update_node, delete_node,
+    list_connections, create_connection, delete_connection,
+    list_workspaces, create_workspace, delete_workspace,
+)
 
 
 app = FastAPI(title="Berean API", description="Bible Evidence & Research Analysis Network")
@@ -60,6 +65,33 @@ class DocSearchRequest(BaseModel):
 class ChatRequest(BaseModel):
     message: str
     workspace_id: int = 1
+
+class WorkspaceCreate(BaseModel):
+    name: str
+    workspace_type: str = "general"
+    description: str | None = None
+
+class NodeCreate(BaseModel):
+    node_type: str
+    content: dict
+    x: float = 100
+    y: float = 100
+    reference_id: str | None = None
+    color: str = "#ffffff"
+
+class NodeUpdate(BaseModel):
+    x: float | None = None
+    y: float | None = None
+    width: float | None = None
+    height: float | None = None
+    content: dict | None = None
+    color: str | None = None
+
+class ConnectionCreate(BaseModel):
+    from_node_id: int
+    to_node_id: int
+    label: str | None = None
+    color: str = "#cc0000"
 
 
 def get_db_conn():
@@ -510,6 +542,85 @@ def chapter_endpoint(
         return get_chapter(book, chapter, conn, lang=lang or DEFAULT_LANG)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+# ── Canvas / Workspace endpoints ─────────────────────────────────────────
+
+@app.get("/api/workspaces")
+def workspaces_list(conn=Depends(get_db_conn)):
+    """List all workspaces."""
+    return list_workspaces(conn)
+
+
+@app.post("/api/workspaces")
+def workspace_create(body: WorkspaceCreate, conn=Depends(get_db_conn)):
+    """Create a new workspace."""
+    ws_id = create_workspace(
+        conn, body.name, workspace_type=body.workspace_type, description=body.description
+    )
+    return {"id": ws_id, "name": body.name}
+
+
+@app.delete("/api/workspaces/{workspace_id}")
+def workspace_delete(workspace_id: int, conn=Depends(get_db_conn)):
+    """Delete a workspace and all its nodes/connections."""
+    if not delete_workspace(conn, workspace_id):
+        raise HTTPException(status_code=404, detail=f"Workspace {workspace_id} not found")
+    return {"deleted": True, "id": workspace_id}
+
+
+@app.get("/api/canvas/{workspace_id}/nodes")
+def canvas_get(workspace_id: int, conn=Depends(get_db_conn)):
+    """Return all nodes and connections for a workspace."""
+    return {
+        "nodes": list_nodes(conn, workspace_id),
+        "connections": list_connections(conn, workspace_id),
+    }
+
+
+@app.post("/api/canvas/{workspace_id}/nodes")
+def canvas_create_node(workspace_id: int, body: NodeCreate, conn=Depends(get_db_conn)):
+    """Create a canvas node."""
+    node_id = create_node(
+        conn, workspace_id, body.node_type, body.content,
+        x=body.x, y=body.y, reference_id=body.reference_id, color=body.color,
+    )
+    return {"id": node_id, "workspace_id": workspace_id}
+
+
+@app.put("/api/canvas/{workspace_id}/nodes/{node_id}")
+def canvas_update_node(workspace_id: int, node_id: int, body: NodeUpdate, conn=Depends(get_db_conn)):
+    """Update a canvas node (position, size, content, color)."""
+    kwargs = body.model_dump(exclude_none=True)
+    if not update_node(conn, node_id, **kwargs):
+        raise HTTPException(status_code=404, detail=f"Node {node_id} not found")
+    return {"updated": True, "id": node_id}
+
+
+@app.delete("/api/canvas/{workspace_id}/nodes/{node_id}")
+def canvas_delete_node(workspace_id: int, node_id: int, conn=Depends(get_db_conn)):
+    """Delete a canvas node and its connections."""
+    if not delete_node(conn, node_id):
+        raise HTTPException(status_code=404, detail=f"Node {node_id} not found")
+    return {"deleted": True, "id": node_id}
+
+
+@app.post("/api/canvas/{workspace_id}/connections")
+def canvas_create_connection(workspace_id: int, body: ConnectionCreate, conn=Depends(get_db_conn)):
+    """Create a connection between two nodes."""
+    conn_id = create_connection(
+        conn, workspace_id, body.from_node_id, body.to_node_id,
+        label=body.label, color=body.color,
+    )
+    return {"id": conn_id, "workspace_id": workspace_id}
+
+
+@app.delete("/api/canvas/{workspace_id}/connections/{connection_id}")
+def canvas_delete_connection(workspace_id: int, connection_id: int, conn=Depends(get_db_conn)):
+    """Delete a connection."""
+    if not delete_connection(conn, connection_id):
+        raise HTTPException(status_code=404, detail=f"Connection {connection_id} not found")
+    return {"deleted": True, "id": connection_id}
 
 
 # Serve static files and index.html
