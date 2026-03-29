@@ -248,6 +248,32 @@ def create_tables(conn: sqlite3.Connection) -> None:
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
         CREATE INDEX IF NOT EXISTS idx_claim_exam_claim ON claim_examination(claim_id);
+
+        -- ── Document storage (RAG) ─────────────────────────────────────────
+        -- Uploaded documents (PDF, DOCX, TXT, MD, HTML) with extracted text.
+        -- Chunks are embedded with all-MiniLM-L6-v2 for semantic search.
+        CREATE TABLE IF NOT EXISTS documents (
+            id INTEGER PRIMARY KEY,
+            workspace_id INTEGER DEFAULT 1,
+            title TEXT NOT NULL,
+            filename TEXT,
+            doc_type TEXT,
+            source TEXT,
+            content_text TEXT,
+            page_count INTEGER,
+            uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            tags TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS document_chunks (
+            id INTEGER PRIMARY KEY,
+            document_id INTEGER REFERENCES documents(id) ON DELETE CASCADE,
+            chunk_index INTEGER,
+            chunk_text TEXT,
+            page_number INTEGER,
+            embedding BLOB
+        );
+        CREATE INDEX IF NOT EXISTS idx_doc_chunks_doc ON document_chunks(document_id);
     """)
 
 

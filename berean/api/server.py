@@ -1,6 +1,7 @@
 """FastAPI server for Berean — serves JSON API and static web UI."""
 
-from fastapi import FastAPI, Query, Depends, HTTPException
+import tempfile
+from fastapi import FastAPI, Query, Depends, HTTPException, UploadFile, Form
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pathlib import Path
@@ -13,6 +14,10 @@ from berean.core.divergence import check_divergence, get_divergences, divergence
 from berean.core.wordstudy import word_study, reverse_map, concept_study, list_concepts
 from berean.core.atc import query_atc, atc_on_verse, atc_stats
 from berean.core.chapter import get_chapter
+from berean.core.documents import (
+    upload_document, search_documents, list_documents,
+    get_document, delete_document, document_stats,
+)
 from berean.investigate.claims import (
     add_claim, add_coverage, auto_coverage, examine,
     claim_status, claim_coverage_report, undertested_claims, list_claims,
@@ -42,6 +47,10 @@ class ExaminationCreate(BaseModel):
     analysis: str
     strength: str = "moderate"
     evidence_type: str = "scripture"
+
+class DocSearchRequest(BaseModel):
+    query: str
+    limit: int = 5
 
 
 def get_db_conn():
@@ -228,6 +237,73 @@ def atc_stats_endpoint():
 def atc_verse_endpoint(reference: str, limit: int = Query(default=5)):
     """Check if Darwin addressed a specific verse."""
     return atc_on_verse(reference, limit=limit)
+
+
+# ── Document RAG endpoints ──────────────────────────────────────────────────
+
+@app.post("/api/documents/upload")
+async def upload_doc(file: UploadFile, title: str = Form(None), conn=Depends(get_db_conn)):
+    """Upload a document. Accepts multipart form data."""
+    # Determine doc type from filename
+    suffix = Path(file.filename).suffix.lstrip(".").lower() if file.filename else "txt"
+    if suffix not in ("pdf", "docx", "txt", "md", "html", "htm"):
+        raise HTTPException(status_code=400, detail=f"Unsupported file type: .{suffix}")
+
+    # Save to temp file
+    with tempfile.NamedTemporaryFile(delete=False, suffix=f".{suffix}") as tmp:
+        content = await file.read()
+        tmp.write(content)
+        tmp_path = Path(tmp.name)
+
+    try:
+        doc_id = upload_document(
+            conn, tmp_path,
+            title=title or Path(file.filename).stem if file.filename else "Untitled",
+            doc_type=suffix,
+            source="upload",
+        )
+    except (ValueError, RuntimeError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+    doc = get_document(conn, doc_id)
+    return {"id": doc_id, "title": doc["title"], "chunks": doc["chunk_count"]}
+
+
+@app.get("/api/documents/stats")
+def doc_stats_endpoint(conn=Depends(get_db_conn)):
+    """Document stats."""
+    return document_stats(conn)
+
+
+@app.get("/api/documents")
+def list_docs(conn=Depends(get_db_conn)):
+    """List all documents."""
+    return list_documents(conn)
+
+
+@app.get("/api/documents/{doc_id}")
+def get_doc(doc_id: int, conn=Depends(get_db_conn)):
+    """Get document detail."""
+    doc = get_document(conn, doc_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail=f"Document {doc_id} not found")
+    return doc
+
+
+@app.delete("/api/documents/{doc_id}")
+def delete_doc(doc_id: int, conn=Depends(get_db_conn)):
+    """Delete a document."""
+    if not delete_document(conn, doc_id):
+        raise HTTPException(status_code=404, detail=f"Document {doc_id} not found")
+    return {"deleted": True, "id": doc_id}
+
+
+@app.post("/api/documents/search")
+def search_docs(body: DocSearchRequest, conn=Depends(get_db_conn)):
+    """Semantic search across documents."""
+    return search_documents(body.query, conn, limit=body.limit)
 
 
 # ── Chapter Reader endpoint ───────────────────────────────────────────────

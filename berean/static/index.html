@@ -43,13 +43,21 @@
                 </div>
             </div>
 
-            <!-- Documents (placeholder) -->
-            <div class="sidebar-section">
-                <h3 class="sidebar-heading">Documents</h3>
-                <p class="sidebar-placeholder-text">Upload documents to search across them</p>
-                <div class="sidebar-dropzone">
+            <!-- Documents -->
+            <div class="sidebar-section" id="docs-section">
+                <h3 class="sidebar-heading">Documents <span id="docs-count"></span></h3>
+                <div id="docs-list" class="docs-list"></div>
+                <div id="docs-drop-zone" class="sidebar-dropzone">
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                    <span>Drop files here</span>
+                    <span id="docs-drop-text">Drop files here</span>
+                </div>
+                <input type="file" id="docs-file-input" accept=".pdf,.docx,.txt,.md,.html,.htm" multiple style="display:none">
+                <button id="docs-upload-btn" class="docs-upload-btn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Upload
+                </button>
+                <div id="docs-search-bar" class="docs-search-bar" style="display:none">
+                    <input type="text" id="docs-search-input" placeholder="Search documents...">
                 </div>
             </div>
 
@@ -374,6 +382,27 @@
         <span id="status-db">DB: loading...</span>
         <span id="status-connection" class="status-connected">Connected</span>
     </footer>
+
+    <!-- Document detail modal -->
+    <div id="doc-modal" class="doc-modal" style="display:none">
+        <div class="doc-modal-backdrop"></div>
+        <div class="doc-modal-content">
+            <div class="doc-modal-header">
+                <h3 id="doc-modal-title"></h3>
+                <button id="doc-modal-close" class="doc-modal-close-btn">&times;</button>
+            </div>
+            <div class="doc-modal-meta">
+                <span id="doc-modal-type"></span>
+                <span id="doc-modal-pages"></span>
+                <span id="doc-modal-chunks"></span>
+                <span id="doc-modal-date"></span>
+            </div>
+            <div id="doc-modal-text" class="doc-modal-text"></div>
+            <div class="doc-modal-actions">
+                <button id="doc-modal-delete" class="doc-modal-delete-btn">Delete</button>
+            </div>
+        </div>
+    </div>
 
     <!-- Word tooltip (shared, positioned absolutely) -->
     <div id="word-tooltip" class="word-tooltip" style="display:none"></div>

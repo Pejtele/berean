@@ -1257,12 +1257,236 @@ async function loadStats() {
 }
 
 
+// ================================================================
+// === Documents ===
+// ================================================================
+
+let documentsData = [];
+
+async function loadDocuments() {
+    try {
+        const response = await fetch('/api/documents');
+        if (!response.ok) throw new Error('Failed to load documents');
+        documentsData = await response.json();
+        renderDocumentList();
+        updateDocStats();
+    } catch (err) {
+        console.error('Failed to load documents:', err);
+    }
+}
+
+function updateDocStats() {
+    const countEl = document.getElementById('docs-count');
+    if (documentsData.length > 0) {
+        countEl.textContent = `(${documentsData.length})`;
+        document.getElementById('docs-search-bar').style.display = documentsData.length >= 3 ? 'block' : 'none';
+    } else {
+        countEl.textContent = '';
+        document.getElementById('docs-search-bar').style.display = 'none';
+    }
+}
+
+function getDocTypeIcon(docType) {
+    // Simple SVG icons for document types
+    const icons = {
+        pdf: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/></svg>',
+        docx: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+        txt: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
+    };
+    return icons[docType] || icons.txt;
+}
+
+function renderDocumentList(filter) {
+    const container = document.getElementById('docs-list');
+    container.innerHTML = '';
+
+    let docs = documentsData;
+    if (filter) {
+        const lc = filter.toLowerCase();
+        docs = docs.filter(d => d.title.toLowerCase().includes(lc));
+    }
+
+    if (docs.length === 0 && !filter) {
+        // Empty state handled by dropzone being visible
+        return;
+    }
+
+    docs.forEach(doc => {
+        const item = document.createElement('div');
+        item.className = 'docs-item';
+        item.innerHTML = `
+            <span class="docs-item-icon">${getDocTypeIcon(doc.doc_type)}</span>
+            <span class="docs-item-title" title="${escapeHtml(doc.title)}">${escapeHtml(doc.title)}</span>
+            <span class="docs-item-type">${escapeHtml(doc.doc_type || '')}</span>
+        `;
+        item.addEventListener('click', () => openDocModal(doc.id));
+        container.appendChild(item);
+    });
+}
+
+async function uploadDocument(file) {
+    const dropZone = document.getElementById('docs-drop-zone');
+    const dropText = document.getElementById('docs-drop-text');
+    dropZone.classList.add('uploading');
+    dropText.textContent = 'Uploading...';
+
+    try {
+        const formData = new FormData();
+        formData.append('file', file);
+        const resp = await fetch('/api/documents/upload', { method: 'POST', body: formData });
+        if (!resp.ok) {
+            const err = await resp.json();
+            throw new Error(err.detail || 'Upload failed');
+        }
+        const data = await resp.json();
+        showToast(`Uploaded: ${data.title} (${data.chunks} chunks)`);
+        await loadDocuments();
+    } catch (err) {
+        showToast('Upload failed: ' + err.message);
+    } finally {
+        dropZone.classList.remove('uploading');
+        dropText.textContent = 'Drop files here';
+    }
+}
+
+async function uploadMultipleFiles(files) {
+    for (const file of files) {
+        await uploadDocument(file);
+    }
+}
+
+// Drag & drop
+const docsDropZone = document.getElementById('docs-drop-zone');
+
+docsDropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    docsDropZone.classList.add('drag-over');
+});
+
+docsDropZone.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    docsDropZone.classList.remove('drag-over');
+});
+
+docsDropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    docsDropZone.classList.remove('drag-over');
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+        uploadMultipleFiles(files);
+    }
+});
+
+// Click dropzone to open file picker too
+docsDropZone.addEventListener('click', () => {
+    document.getElementById('docs-file-input').click();
+});
+
+// Upload button
+document.getElementById('docs-upload-btn').addEventListener('click', () => {
+    document.getElementById('docs-file-input').click();
+});
+
+// File input change
+document.getElementById('docs-file-input').addEventListener('change', (e) => {
+    if (e.target.files.length > 0) {
+        uploadMultipleFiles(e.target.files);
+        e.target.value = '';  // Reset so same file can be re-uploaded
+    }
+});
+
+// Document search filter
+document.getElementById('docs-search-input').addEventListener('input', (e) => {
+    renderDocumentList(e.target.value.trim());
+});
+
+// Document detail modal
+async function openDocModal(docId) {
+    const modal = document.getElementById('doc-modal');
+    const titleEl = document.getElementById('doc-modal-title');
+    const typeEl = document.getElementById('doc-modal-type');
+    const pagesEl = document.getElementById('doc-modal-pages');
+    const chunksEl = document.getElementById('doc-modal-chunks');
+    const dateEl = document.getElementById('doc-modal-date');
+    const textEl = document.getElementById('doc-modal-text');
+
+    titleEl.textContent = 'Loading...';
+    typeEl.textContent = '';
+    pagesEl.textContent = '';
+    chunksEl.textContent = '';
+    dateEl.textContent = '';
+    textEl.textContent = '';
+    modal.style.display = 'flex';
+
+    try {
+        const resp = await fetch(`/api/documents/${docId}`);
+        if (!resp.ok) throw new Error('Failed to load document');
+        const doc = await resp.json();
+
+        titleEl.textContent = doc.title;
+        typeEl.textContent = doc.doc_type ? doc.doc_type.toUpperCase() : '';
+        pagesEl.textContent = doc.page_count ? `${doc.page_count} pages` : '';
+        chunksEl.textContent = doc.chunk_count ? `${doc.chunk_count} chunks` : '';
+        dateEl.textContent = doc.uploaded_at ? new Date(doc.uploaded_at).toLocaleDateString() : '';
+
+        // Show content (truncate if very long)
+        const content = doc.content_text || '';
+        if (content.length > 50000) {
+            textEl.textContent = content.substring(0, 50000) + '\n\n[Content truncated at 50,000 characters]';
+        } else {
+            textEl.textContent = content;
+        }
+
+        // Wire up delete button
+        const deleteBtn = document.getElementById('doc-modal-delete');
+        deleteBtn.onclick = async () => {
+            if (!confirm('Delete this document and all its chunks?')) return;
+            try {
+                const delResp = await fetch(`/api/documents/${docId}`, { method: 'DELETE' });
+                if (!delResp.ok) throw new Error('Delete failed');
+                modal.style.display = 'none';
+                showToast('Document deleted');
+                await loadDocuments();
+            } catch (err) {
+                showToast('Delete failed: ' + err.message);
+            }
+        };
+    } catch (err) {
+        titleEl.textContent = 'Error';
+        textEl.textContent = err.message;
+    }
+}
+
+// Close modal
+document.getElementById('doc-modal-close').addEventListener('click', () => {
+    document.getElementById('doc-modal').style.display = 'none';
+});
+
+document.querySelector('.doc-modal-backdrop').addEventListener('click', () => {
+    document.getElementById('doc-modal').style.display = 'none';
+});
+
+// Close modal on Escape
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        const modal = document.getElementById('doc-modal');
+        if (modal.style.display !== 'none') {
+            modal.style.display = 'none';
+        }
+    }
+});
+
+
 // === Init ===
 
 document.addEventListener('DOMContentLoaded', () => {
     loadDivergenceBrowser();
     loadBooks();
     loadStats();
+    loadDocuments();
     // Show Reader tab by default
     showSection('reader');
 });
