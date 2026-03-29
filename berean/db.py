@@ -34,7 +34,7 @@ def get_connection(db_path=None) -> sqlite3.Connection:
     if db_path is None:
         db_path = config.DB_PATH
 
-    conn = sqlite3.connect(str(db_path))
+    conn = sqlite3.connect(str(db_path), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     return conn
 

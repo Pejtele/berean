@@ -7,280 +7,376 @@
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-    <header>
-        <h1>BEREAN</h1>
-        <p class="subtitle">Bible Evidence &amp; Research Analysis Network</p>
-    </header>
-
-    <nav class="main-nav">
-        <button class="nav-btn active" data-section="parallel-lookup" onclick="showSection('parallel-lookup')">Parallel Lookup</button>
-        <button class="nav-btn" data-section="word-study" onclick="showSection('word-study')">Word Study</button>
-        <button class="nav-btn" data-section="claims" onclick="showSection('claims')">Claims</button>
-    </nav>
-
-    <!-- ===== Section: Parallel Lookup ===== -->
-    <div id="section-parallel-lookup" class="app-section">
-        <div class="search-bar">
-            <form id="search-form">
-                <input type="text" id="search" placeholder="Enter reference (e.g., Deuteronomy 32:8, Pwt 32:8, Gen 1:1-3)" autofocus>
-                <button type="submit">Lookup</button>
-            </form>
+    <!-- ===== Top Bar ===== -->
+    <header class="top-bar">
+        <div class="top-bar-left">
+            <button id="sidebar-toggle" class="icon-btn" title="Toggle sidebar">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            </button>
+            <h1 class="top-bar-title">BEREAN</h1>
+        </div>
+        <div class="top-bar-right">
             <div class="lang-toggle">
                 <button id="lang-en" class="lang-btn">EN</button>
                 <button id="lang-pl" class="lang-btn active">PL</button>
             </div>
+            <button id="chat-toggle" class="icon-btn" title="Toggle chat panel">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </button>
         </div>
+    </header>
 
-        <div id="error" class="error" style="display:none"></div>
-        <div id="loading" class="loading" style="display:none">Loading...</div>
+    <!-- ===== 3-Column Layout ===== -->
+    <div class="app-layout">
 
-        <div id="results" style="display:none">
-            <!-- MT Panel -->
-            <section id="mt-panel" class="panel mt-panel">
-                <h2>MT (Masoretic Text)</h2>
-                <div id="mt-hebrew" class="hebrew-text" dir="rtl"></div>
-                <div id="mt-transliteration" class="transliteration"></div>
-                <table id="mt-words" class="word-table">
-                    <thead><tr><th>Hebrew</th><th>Strong's</th><th>Morph</th><th>Gloss</th></tr></thead>
-                    <tbody></tbody>
-                </table>
-            </section>
-
-            <!-- LXX Panel -->
-            <section id="lxx-panel" class="panel lxx-panel">
-                <h2>LXX (Septuagint) <span id="lxx-confidence" class="confidence-badge"></span></h2>
-                <div id="lxx-greek" class="greek-text"></div>
-                <div id="lxx-transliteration" class="transliteration"></div>
-                <table id="lxx-words" class="word-table">
-                    <thead><tr><th>Greek</th><th>Strong's</th><th>Morph</th><th>Gloss</th></tr></thead>
-                    <tbody></tbody>
-                </table>
-            </section>
-
-            <!-- Unmapped note (shown instead of LXX when no mapping) -->
-            <section id="unmapped-panel" class="panel unmapped-panel" style="display:none">
-                <h2>LXX (Septuagint)</h2>
-                <p id="unmapped-note" class="unmapped-note"></p>
-            </section>
-
-            <!-- Translations Panel -->
-            <section id="translations-panel" class="panel translations-panel">
-                <h2>Translations</h2>
-                <div id="translations-list"></div>
-            </section>
-
-            <!-- Divergence Alert -->
-            <section id="divergence-panel" class="panel divergence-panel" style="display:none">
-                <h2>&#9888; Known Divergence (<span id="div-category"></span>)</h2>
-                <div class="divergence-readings">
-                    <div class="reading mt-reading">
-                        <strong>MT:</strong> <span id="div-mt-reading"></span>
-                    </div>
-                    <div class="reading lxx-reading">
-                        <strong>LXX:</strong> <span id="div-lxx-reading"></span>
-                    </div>
-                </div>
-                <div id="div-dss" class="divergence-detail" style="display:none">
-                    <strong>DSS:</strong> <span id="div-dss-text"></span>
-                </div>
-                <div id="div-nt" class="divergence-detail" style="display:none">
-                    <strong>NT:</strong> <span id="div-nt-text"></span>
-                    (<span id="div-nt-follows"></span>)
-                </div>
-                <div id="div-consensus" class="divergence-consensus">
-                    <strong>Scholarly consensus:</strong> <span id="div-consensus-text"></span>
-                </div>
-            </section>
-        </div>
-
-        <!-- Divergence Browser -->
-        <section class="divergence-browser">
-            <h2>Divergence Index</h2>
-            <div class="browser-filters">
-                <select id="category-filter">
-                    <option value="">All categories</option>
-                    <option value="divine_council">Divine Council</option>
-                    <option value="christological">Christological</option>
-                    <option value="chronological">Chronological</option>
-                    <option value="structural">Structural</option>
-                    <option value="other">Other</option>
-                </select>
-                <label><input type="checkbox" id="dss-filter"> Has DSS witness</label>
-            </div>
-            <table id="divergence-table" class="divergence-browser-table">
-                <thead><tr><th>Reference</th><th>Category</th><th>MT Reading</th><th>LXX Reading</th></tr></thead>
-                <tbody></tbody>
-            </table>
-        </section>
-    </div>
-
-    <!-- ===== Section: Word Study ===== -->
-    <div id="section-word-study" class="app-section" style="display:none">
-        <section class="panel ws-panel">
-            <h2>Word Study</h2>
-            <div class="ws-search-bar">
-                <form id="ws-search-form">
-                    <input type="text" id="ws-search" placeholder="Strong's number (H430, G2316) or concept name">
-                    <button type="submit">Search</button>
-                </form>
-            </div>
-
-            <div id="ws-loading" class="loading" style="display:none">Loading...</div>
-            <div id="ws-error" class="error" style="display:none"></div>
-
-            <!-- Word study results -->
-            <div id="ws-results" style="display:none">
-                <div id="ws-header" class="ws-header"></div>
-
-                <table id="ws-occurrences" class="ws-table">
-                    <thead><tr><th>Reference</th><th>Word</th><th>Gloss</th><th>Verse Text</th></tr></thead>
-                    <tbody></tbody>
-                </table>
-
-                <div id="ws-pagination" class="ws-pagination" style="display:none">
-                    <button id="ws-prev" disabled>Prev</button>
-                    <span id="ws-page-info"></span>
-                    <button id="ws-next">Next</button>
-                </div>
-            </div>
-
-            <!-- Reverse map results (for H-prefix) -->
-            <div id="ws-reverse-map" style="display:none">
-                <h3>LXX Translation Map</h3>
-                <table id="ws-reverse-table" class="ws-table ws-reverse-table">
-                    <thead><tr><th>Greek Word</th><th>Strong's</th><th>Count</th><th>Frequency</th></tr></thead>
-                    <tbody></tbody>
-                </table>
-            </div>
-
-            <!-- TODO: Wire to ATC RAG query when Phase 3 is built -->
-            <button id="ws-atc-btn" class="atc-btn" data-atc-ready="false">Check ATC</button>
-        </section>
-
-        <!-- Concept browser -->
-        <section class="panel ws-concept-panel">
-            <h2>Concept Browser</h2>
-            <div class="ws-concept-controls">
-                <select id="ws-concept-select">
-                    <option value="">Select a concept...</option>
-                </select>
-                <button id="ws-concept-load">Load</button>
-            </div>
-            <div id="ws-concept-loading" class="loading" style="display:none">Loading concept...</div>
-            <div id="ws-concept-results" style="display:none">
-                <p id="ws-concept-desc" class="ws-concept-desc"></p>
-                <div class="ws-concept-columns">
-                    <div class="ws-concept-col">
-                        <h3>MT Terms</h3>
-                        <div id="ws-concept-mt"></div>
-                    </div>
-                    <div class="ws-concept-col">
-                        <h3>LXX Terms</h3>
-                        <div id="ws-concept-lxx"></div>
-                    </div>
-                </div>
-            </div>
-        </section>
-    </div>
-
-    <!-- ===== Section: Claims Testing ===== -->
-    <div id="section-claims" class="app-section" style="display:none">
-        <section class="panel claims-panel">
-            <h2>Claims Testing</h2>
-
-            <div class="claims-controls">
-                <button id="claims-load-all" class="claims-btn">All Claims</button>
-                <button id="claims-show-undertested" class="claims-btn claims-btn-warn">Show Undertested</button>
-            </div>
-
-            <div id="claims-loading" class="loading" style="display:none">Loading...</div>
-            <div id="claims-error" class="error" style="display:none"></div>
-
-            <table id="claims-table" class="claims-list-table">
-                <thead><tr><th>Status</th><th>Claim</th><th>Category</th><th>Origin</th></tr></thead>
-                <tbody></tbody>
-            </table>
-
-            <!-- Claim detail (expanded) -->
-            <div id="claim-detail" class="claim-detail" style="display:none">
-                <h3 id="claim-detail-title"></h3>
-                <div class="claim-detail-meta">
-                    <span id="claim-detail-status" class="claim-status-badge"></span>
-                    <span id="claim-detail-category"></span>
-                    <span id="claim-detail-origin"></span>
-                </div>
-                <div class="claim-detail-coverage">
-                    <h4>Coverage (<span id="claim-detail-pct">0</span>% examined)</h4>
-                    <div class="coverage-bar-container">
-                        <div id="claim-detail-bar" class="coverage-bar"></div>
-                    </div>
-                    <span id="claim-detail-verdict" class="claim-verdict"></span>
-                </div>
-
-                <h4>Examinations</h4>
-                <table id="claim-exam-table" class="claims-exam-table">
-                    <thead><tr><th>Reference</th><th>Direction</th><th>Strength</th><th>Analysis</th></tr></thead>
-                    <tbody></tbody>
-                </table>
-
-                <!-- Add Coverage inline form -->
-                <div class="claim-inline-form">
-                    <h4>Add Coverage</h4>
-                    <form id="claim-add-coverage-form">
-                        <input type="text" id="coverage-ref" placeholder="Reference (e.g., Genesis.1.1)" required>
-                        <select id="coverage-relevance">
-                            <option value="directly_relevant">Directly Relevant</option>
-                            <option value="contextually_relevant">Contextually Relevant</option>
-                            <option value="tangentially_relevant">Tangentially Relevant</option>
-                        </select>
-                        <button type="submit">Add</button>
-                    </form>
-                </div>
-
-                <!-- Examine inline form -->
-                <div class="claim-inline-form">
-                    <h4>Examine Passage</h4>
-                    <form id="claim-examine-form">
-                        <input type="text" id="examine-ref" placeholder="Reference" required>
-                        <select id="examine-direction">
-                            <option value="supports">Supports</option>
-                            <option value="contradicts">Contradicts</option>
-                            <option value="neutral">Neutral</option>
-                        </select>
-                        <select id="examine-strength">
-                            <option value="strong">Strong</option>
-                            <option value="moderate" selected>Moderate</option>
-                            <option value="weak">Weak</option>
-                        </select>
-                        <textarea id="examine-analysis" placeholder="Analysis..." rows="2" required></textarea>
-                        <button type="submit">Examine</button>
-                    </form>
-                </div>
-            </div>
-        </section>
-
-        <!-- Add new claim -->
-        <section class="panel claims-add-panel">
-            <h2>Add New Claim</h2>
-            <form id="claim-add-form">
-                <div class="claim-form-row">
-                    <textarea id="claim-text" placeholder="Claim text..." rows="2" required></textarea>
-                </div>
-                <div class="claim-form-row">
-                    <select id="claim-category">
-                        <option value="">Category (optional)</option>
-                        <option value="theological">Theological</option>
-                        <option value="textual">Textual</option>
-                        <option value="historical">Historical</option>
-                        <option value="linguistic">Linguistic</option>
-                        <option value="other">Other</option>
+        <!-- ── Sidebar ── -->
+        <aside id="sidebar" class="sidebar">
+            <!-- Bible Navigator -->
+            <div class="sidebar-section">
+                <h3 class="sidebar-heading">Bible Navigator</h3>
+                <div class="sidebar-nav-form">
+                    <select id="book-select">
+                        <option value="">Select book...</option>
                     </select>
-                    <input type="text" id="claim-origin" placeholder="Origin (optional)">
-                    <button type="submit">Add Claim</button>
+                    <div id="chapter-grid" class="chapter-grid"></div>
+                    <input type="text" id="quick-jump" placeholder="Quick jump (e.g. Gen 1, Pwt 32)">
                 </div>
-            </form>
-        </section>
+            </div>
+
+            <!-- Documents (placeholder) -->
+            <div class="sidebar-section">
+                <h3 class="sidebar-heading">Documents</h3>
+                <p class="sidebar-placeholder-text">Upload documents to search across them</p>
+                <div class="sidebar-dropzone">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <span>Drop files here</span>
+                </div>
+            </div>
+
+            <!-- Divergence Index -->
+            <div class="sidebar-section">
+                <h3 class="sidebar-heading">Divergence Index</h3>
+                <div id="sidebar-divergences" class="sidebar-divergence-list"></div>
+            </div>
+        </aside>
+
+        <!-- ── Main Workspace ── -->
+        <main class="workspace">
+            <nav class="main-nav">
+                <button class="nav-btn active" data-section="reader" onclick="showSection('reader')">Reader</button>
+                <button class="nav-btn" data-section="parallel-lookup" onclick="showSection('parallel-lookup')">Parallel Lookup</button>
+                <button class="nav-btn" data-section="word-study" onclick="showSection('word-study')">Word Study</button>
+                <button class="nav-btn" data-section="claims" onclick="showSection('claims')">Claims</button>
+            </nav>
+
+            <!-- ===== Section: Bible Reader (NEW) ===== -->
+            <div id="section-reader" class="app-section">
+                <div class="reader-toolbar">
+                    <button id="reader-prev" class="reader-nav-btn" title="Previous chapter">&larr; Prev</button>
+                    <span id="reader-breadcrumb" class="reader-breadcrumb">Select a book and chapter</span>
+                    <button id="reader-next" class="reader-nav-btn" title="Next chapter">Next &rarr;</button>
+                </div>
+                <div id="reader-loading" class="loading" style="display:none">Loading chapter...</div>
+                <div id="reader-error" class="error" style="display:none"></div>
+                <div id="reader-content" class="reader-content">
+                    <div class="reader-placeholder">
+                        <p>Select a book and chapter from the sidebar to begin reading.</p>
+                    </div>
+                </div>
+                <div id="reader-toolbar-bottom" class="reader-toolbar reader-toolbar-bottom" style="display:none">
+                    <button id="reader-prev-bottom" class="reader-nav-btn" title="Previous chapter">&larr; Prev</button>
+                    <span id="reader-breadcrumb-bottom" class="reader-breadcrumb"></span>
+                    <button id="reader-next-bottom" class="reader-nav-btn" title="Next chapter">Next &rarr;</button>
+                </div>
+            </div>
+
+            <!-- ===== Section: Parallel Lookup ===== -->
+            <div id="section-parallel-lookup" class="app-section" style="display:none">
+                <div class="search-bar">
+                    <form id="search-form">
+                        <input type="text" id="search" placeholder="Enter reference (e.g., Deuteronomy 32:8, Pwt 32:8, Gen 1:1-3)">
+                        <button type="submit">Lookup</button>
+                    </form>
+                </div>
+
+                <div id="error" class="error" style="display:none"></div>
+                <div id="loading" class="loading" style="display:none">Loading...</div>
+
+                <div id="results" style="display:none">
+                    <!-- MT Panel -->
+                    <section id="mt-panel" class="panel mt-panel">
+                        <h2>MT (Masoretic Text)</h2>
+                        <div id="mt-hebrew" class="hebrew-text" dir="rtl"></div>
+                        <div id="mt-transliteration" class="transliteration"></div>
+                        <table id="mt-words" class="word-table">
+                            <thead><tr><th>Hebrew</th><th>Strong's</th><th>Morph</th><th>Gloss</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </section>
+
+                    <!-- LXX Panel -->
+                    <section id="lxx-panel" class="panel lxx-panel">
+                        <h2>LXX (Septuagint) <span id="lxx-confidence" class="confidence-badge"></span></h2>
+                        <div id="lxx-greek" class="greek-text"></div>
+                        <div id="lxx-transliteration" class="transliteration"></div>
+                        <table id="lxx-words" class="word-table">
+                            <thead><tr><th>Greek</th><th>Strong's</th><th>Morph</th><th>Gloss</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </section>
+
+                    <!-- Unmapped note -->
+                    <section id="unmapped-panel" class="panel unmapped-panel" style="display:none">
+                        <h2>LXX (Septuagint)</h2>
+                        <p id="unmapped-note" class="unmapped-note"></p>
+                    </section>
+
+                    <!-- Translations Panel -->
+                    <section id="translations-panel" class="panel translations-panel">
+                        <h2>Translations</h2>
+                        <div id="translations-list"></div>
+                    </section>
+
+                    <!-- Divergence Alert -->
+                    <section id="divergence-panel" class="panel divergence-panel" style="display:none">
+                        <h2>&#9888; Known Divergence (<span id="div-category"></span>)</h2>
+                        <div class="divergence-readings">
+                            <div class="reading mt-reading">
+                                <strong>MT:</strong> <span id="div-mt-reading"></span>
+                            </div>
+                            <div class="reading lxx-reading">
+                                <strong>LXX:</strong> <span id="div-lxx-reading"></span>
+                            </div>
+                        </div>
+                        <div id="div-dss" class="divergence-detail" style="display:none">
+                            <strong>DSS:</strong> <span id="div-dss-text"></span>
+                        </div>
+                        <div id="div-nt" class="divergence-detail" style="display:none">
+                            <strong>NT:</strong> <span id="div-nt-text"></span>
+                            (<span id="div-nt-follows"></span>)
+                        </div>
+                        <div id="div-consensus" class="divergence-consensus">
+                            <strong>Scholarly consensus:</strong> <span id="div-consensus-text"></span>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Divergence Browser -->
+                <section class="divergence-browser">
+                    <h2>Divergence Index</h2>
+                    <div class="browser-filters">
+                        <select id="category-filter">
+                            <option value="">All categories</option>
+                            <option value="divine_council">Divine Council</option>
+                            <option value="christological">Christological</option>
+                            <option value="chronological">Chronological</option>
+                            <option value="structural">Structural</option>
+                            <option value="other">Other</option>
+                        </select>
+                        <label><input type="checkbox" id="dss-filter"> Has DSS witness</label>
+                    </div>
+                    <table id="divergence-table" class="divergence-browser-table">
+                        <thead><tr><th>Reference</th><th>Category</th><th>MT Reading</th><th>LXX Reading</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </section>
+            </div>
+
+            <!-- ===== Section: Word Study ===== -->
+            <div id="section-word-study" class="app-section" style="display:none">
+                <section class="panel ws-panel">
+                    <h2>Word Study</h2>
+                    <div class="ws-search-bar">
+                        <form id="ws-search-form">
+                            <input type="text" id="ws-search" placeholder="Strong's number (H430, G2316) or concept name">
+                            <button type="submit">Search</button>
+                        </form>
+                    </div>
+
+                    <div id="ws-loading" class="loading" style="display:none">Loading...</div>
+                    <div id="ws-error" class="error" style="display:none"></div>
+
+                    <!-- Word study results -->
+                    <div id="ws-results" style="display:none">
+                        <div id="ws-header" class="ws-header"></div>
+
+                        <table id="ws-occurrences" class="ws-table">
+                            <thead><tr><th>Reference</th><th>Word</th><th>Gloss</th><th>Verse Text</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+
+                        <div id="ws-pagination" class="ws-pagination" style="display:none">
+                            <button id="ws-prev" disabled>Prev</button>
+                            <span id="ws-page-info"></span>
+                            <button id="ws-next">Next</button>
+                        </div>
+                    </div>
+
+                    <!-- Reverse map results -->
+                    <div id="ws-reverse-map" style="display:none">
+                        <h3>LXX Translation Map</h3>
+                        <table id="ws-reverse-table" class="ws-table ws-reverse-table">
+                            <thead><tr><th>Greek Word</th><th>Strong's</th><th>Count</th><th>Frequency</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+
+                    <!-- ATC RAG query -->
+                    <button id="ws-atc-btn" class="atc-btn">Check ATC</button>
+                    <div id="ws-atc-results" style="display:none">
+                        <h3>ATC Results</h3>
+                        <div id="ws-atc-list"></div>
+                    </div>
+                </section>
+
+                <!-- Concept browser -->
+                <section class="panel ws-concept-panel">
+                    <h2>Concept Browser</h2>
+                    <div class="ws-concept-controls">
+                        <select id="ws-concept-select">
+                            <option value="">Select a concept...</option>
+                        </select>
+                        <button id="ws-concept-load">Load</button>
+                    </div>
+                    <div id="ws-concept-loading" class="loading" style="display:none">Loading concept...</div>
+                    <div id="ws-concept-results" style="display:none">
+                        <p id="ws-concept-desc" class="ws-concept-desc"></p>
+                        <div class="ws-concept-columns">
+                            <div class="ws-concept-col">
+                                <h3>MT Terms</h3>
+                                <div id="ws-concept-mt"></div>
+                            </div>
+                            <div class="ws-concept-col">
+                                <h3>LXX Terms</h3>
+                                <div id="ws-concept-lxx"></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- ===== Section: Claims Testing ===== -->
+            <div id="section-claims" class="app-section" style="display:none">
+                <section class="panel claims-panel">
+                    <h2>Claims Testing</h2>
+
+                    <div class="claims-controls">
+                        <button id="claims-load-all" class="claims-btn">All Claims</button>
+                        <button id="claims-show-undertested" class="claims-btn claims-btn-warn">Show Undertested</button>
+                    </div>
+
+                    <div id="claims-loading" class="loading" style="display:none">Loading...</div>
+                    <div id="claims-error" class="error" style="display:none"></div>
+
+                    <table id="claims-table" class="claims-list-table">
+                        <thead><tr><th>Status</th><th>Claim</th><th>Category</th><th>Origin</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+
+                    <!-- Claim detail (expanded) -->
+                    <div id="claim-detail" class="claim-detail" style="display:none">
+                        <h3 id="claim-detail-title"></h3>
+                        <div class="claim-detail-meta">
+                            <span id="claim-detail-status" class="claim-status-badge"></span>
+                            <span id="claim-detail-category"></span>
+                            <span id="claim-detail-origin"></span>
+                        </div>
+                        <div class="claim-detail-coverage">
+                            <h4>Coverage (<span id="claim-detail-pct">0</span>% examined)</h4>
+                            <div class="coverage-bar-container">
+                                <div id="claim-detail-bar" class="coverage-bar"></div>
+                            </div>
+                            <span id="claim-detail-verdict" class="claim-verdict"></span>
+                        </div>
+
+                        <h4>Examinations</h4>
+                        <table id="claim-exam-table" class="claims-exam-table">
+                            <thead><tr><th>Reference</th><th>Direction</th><th>Strength</th><th>Analysis</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+
+                        <!-- Add Coverage inline form -->
+                        <div class="claim-inline-form">
+                            <h4>Add Coverage</h4>
+                            <form id="claim-add-coverage-form">
+                                <input type="text" id="coverage-ref" placeholder="Reference (e.g., Genesis.1.1)" required>
+                                <select id="coverage-relevance">
+                                    <option value="directly_relevant">Directly Relevant</option>
+                                    <option value="contextually_relevant">Contextually Relevant</option>
+                                    <option value="tangentially_relevant">Tangentially Relevant</option>
+                                </select>
+                                <button type="submit">Add</button>
+                            </form>
+                        </div>
+
+                        <!-- Examine inline form -->
+                        <div class="claim-inline-form">
+                            <h4>Examine Passage</h4>
+                            <form id="claim-examine-form">
+                                <input type="text" id="examine-ref" placeholder="Reference" required>
+                                <select id="examine-direction">
+                                    <option value="supports">Supports</option>
+                                    <option value="contradicts">Contradicts</option>
+                                    <option value="neutral">Neutral</option>
+                                </select>
+                                <select id="examine-strength">
+                                    <option value="strong">Strong</option>
+                                    <option value="moderate" selected>Moderate</option>
+                                    <option value="weak">Weak</option>
+                                </select>
+                                <textarea id="examine-analysis" placeholder="Analysis..." rows="2" required></textarea>
+                                <button type="submit">Examine</button>
+                            </form>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Add new claim -->
+                <section class="panel claims-add-panel">
+                    <h2>Add New Claim</h2>
+                    <form id="claim-add-form">
+                        <div class="claim-form-row">
+                            <textarea id="claim-text" placeholder="Claim text..." rows="2" required></textarea>
+                        </div>
+                        <div class="claim-form-row">
+                            <select id="claim-category">
+                                <option value="">Category (optional)</option>
+                                <option value="theological">Theological</option>
+                                <option value="textual">Textual</option>
+                                <option value="historical">Historical</option>
+                                <option value="linguistic">Linguistic</option>
+                                <option value="other">Other</option>
+                            </select>
+                            <input type="text" id="claim-origin" placeholder="Origin (optional)">
+                            <button type="submit">Add Claim</button>
+                        </div>
+                    </form>
+                </section>
+            </div>
+        </main>
+
+        <!-- ── Chat Panel ── -->
+        <aside id="chat-panel" class="chat-panel">
+            <div class="chat-header">
+                <h3>Chat</h3>
+            </div>
+            <div class="chat-messages">
+                <p class="chat-placeholder">Chat coming soon</p>
+            </div>
+            <div class="chat-input-area">
+                <input type="text" id="chat-input" placeholder="Ask about this passage..." disabled>
+            </div>
+        </aside>
     </div>
+
+    <!-- ===== Status Bar ===== -->
+    <footer class="status-bar">
+        <span id="status-db">DB: loading...</span>
+        <span id="status-connection" class="status-connected">Connected</span>
+    </footer>
+
+    <!-- Word tooltip (shared, positioned absolutely) -->
+    <div id="word-tooltip" class="word-tooltip" style="display:none"></div>
 
     <script src="/static/app.js"></script>
 </body>

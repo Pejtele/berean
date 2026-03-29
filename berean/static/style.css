@@ -1,5 +1,5 @@
 /* Berean — Bible Evidence & Research Analysis Network */
-/* Clean, professional research tool stylesheet */
+/* 3-column layout with Bible Reader */
 
 /* === Reset & Base === */
 
@@ -12,6 +12,7 @@
 html {
     font-size: 16px;
     scroll-behavior: smooth;
+    height: 100%;
 }
 
 body {
@@ -20,97 +21,62 @@ body {
     color: #1a1a2e;
     background: #fafafa;
     line-height: 1.6;
-    padding: 0 1rem 3rem;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
 }
 
-/* === Layout === */
+/* === Top Bar === */
 
-header,
-.main-nav,
-.search-bar,
-#error,
-#loading,
-#results,
-.divergence-browser,
-.app-section {
-    max-width: 960px;
-    margin: 0 auto;
+.top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 1rem;
+    background: #1a1a2e;
+    color: #fff;
+    flex-shrink: 0;
+    z-index: 100;
+    border-bottom: 1px solid #2a2a4e;
 }
 
-/* === Header === */
-
-header {
-    padding: 2.5rem 0 1rem;
-    text-align: center;
-    border-bottom: 2px solid #e0e0e0;
-    margin-bottom: 1.75rem;
-}
-
-header h1 {
-    font-size: 2.4rem;
-    font-weight: 800;
-    letter-spacing: 0.18em;
-    color: #1a1a2e;
-    text-transform: uppercase;
-}
-
-.subtitle {
-    font-size: 0.95rem;
-    color: #666;
-    letter-spacing: 0.04em;
-    margin-top: 0.25rem;
-}
-
-/* === Search Bar === */
-
-.search-bar {
+.top-bar-left {
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    margin-bottom: 1.5rem;
-    flex-wrap: wrap;
 }
 
-#search-form {
+.top-bar-title {
+    font-size: 1.3rem;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+}
+
+.top-bar-right {
     display: flex;
-    flex: 1;
-    min-width: 0;
-    gap: 0;
+    align-items: center;
+    gap: 0.75rem;
 }
 
-#search {
-    flex: 1;
-    padding: 0.65rem 1rem;
-    font-size: 1rem;
-    border: 1.5px solid #c8cfd8;
-    border-right: none;
-    border-radius: 6px 0 0 6px;
-    outline: none;
-    background: #fff;
-    color: #1a1a2e;
-    transition: border-color 0.15s;
-}
-
-#search:focus {
-    border-color: #4a90d9;
-}
-
-#search-form button[type="submit"] {
-    padding: 0.65rem 1.25rem;
-    font-size: 1rem;
-    font-weight: 600;
-    background: #2c5f8a;
-    color: #fff;
-    border: 1.5px solid #2c5f8a;
-    border-radius: 0 6px 6px 0;
+.icon-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 6px;
+    color: #ccc;
     cursor: pointer;
-    transition: background 0.15s;
-    white-space: nowrap;
+    transition: background 0.15s, color 0.15s;
 }
 
-#search-form button[type="submit"]:hover {
-    background: #1e4a6e;
-    border-color: #1e4a6e;
+.icon-btn:hover {
+    background: rgba(255,255,255,0.1);
+    color: #fff;
 }
 
 /* === Language Toggle === */
@@ -118,18 +84,18 @@ header h1 {
 .lang-toggle {
     display: flex;
     gap: 0;
-    border: 1.5px solid #c8cfd8;
-    border-radius: 6px;
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 5px;
     overflow: hidden;
     flex-shrink: 0;
 }
 
 .lang-btn {
-    padding: 0.5rem 0.9rem;
-    font-size: 0.85rem;
+    padding: 0.3rem 0.7rem;
+    font-size: 0.8rem;
     font-weight: 600;
-    background: #fff;
-    color: #555;
+    background: transparent;
+    color: rgba(255,255,255,0.6);
     border: none;
     cursor: pointer;
     transition: background 0.15s, color 0.15s;
@@ -137,7 +103,7 @@ header h1 {
 }
 
 .lang-btn:not(:last-child) {
-    border-right: 1.5px solid #c8cfd8;
+    border-right: 1px solid rgba(255,255,255,0.15);
 }
 
 .lang-btn.active {
@@ -146,7 +112,334 @@ header h1 {
 }
 
 .lang-btn:not(.active):hover {
-    background: #f0f0f0;
+    background: rgba(255,255,255,0.1);
+    color: #fff;
+}
+
+/* === 3-Column App Layout === */
+
+.app-layout {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    min-height: 0;
+}
+
+/* === Sidebar === */
+
+.sidebar {
+    width: 250px;
+    min-width: 250px;
+    background: #16163a;
+    color: #c8c8d8;
+    overflow-y: auto;
+    flex-shrink: 0;
+    border-right: 1px solid #2a2a4e;
+    transition: margin-left 0.2s ease;
+}
+
+.sidebar.collapsed {
+    margin-left: -250px;
+}
+
+.sidebar-section {
+    padding: 0.75rem 0.85rem;
+    border-bottom: 1px solid #2a2a4e;
+}
+
+.sidebar-heading {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #8888aa;
+    margin-bottom: 0.6rem;
+}
+
+.sidebar-nav-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.sidebar-nav-form select {
+    width: 100%;
+    padding: 0.4rem 0.5rem;
+    font-size: 0.85rem;
+    background: #1e1e48;
+    color: #d0d0e0;
+    border: 1px solid #3a3a5e;
+    border-radius: 4px;
+    outline: none;
+    cursor: pointer;
+}
+
+.sidebar-nav-form select:focus {
+    border-color: #4a90d9;
+}
+
+.sidebar-nav-form select option {
+    background: #1e1e48;
+    color: #d0d0e0;
+}
+
+.sidebar-nav-form input {
+    width: 100%;
+    padding: 0.4rem 0.5rem;
+    font-size: 0.82rem;
+    background: #1e1e48;
+    color: #d0d0e0;
+    border: 1px solid #3a3a5e;
+    border-radius: 4px;
+    outline: none;
+}
+
+.sidebar-nav-form input::placeholder {
+    color: #666680;
+}
+
+.sidebar-nav-form input:focus {
+    border-color: #4a90d9;
+}
+
+/* Chapter grid */
+.chapter-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 3px;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+.chapter-grid:empty {
+    display: none;
+}
+
+.chapter-btn {
+    padding: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-align: center;
+    background: #1e1e48;
+    color: #a0a0c0;
+    border: 1px solid #2a2a5a;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background 0.1s, color 0.1s;
+}
+
+.chapter-btn:hover {
+    background: #2c5f8a;
+    color: #fff;
+    border-color: #2c5f8a;
+}
+
+.chapter-btn.active {
+    background: #2c5f8a;
+    color: #fff;
+    border-color: #4a90d9;
+}
+
+/* Placeholder text */
+.sidebar-placeholder-text {
+    font-size: 0.8rem;
+    color: #666680;
+    margin-bottom: 0.5rem;
+}
+
+/* Drop zone */
+.sidebar-dropzone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 1rem;
+    border: 2px dashed #3a3a5e;
+    border-radius: 6px;
+    color: #555570;
+    font-size: 0.75rem;
+}
+
+/* Sidebar divergence list */
+.sidebar-divergence-list {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.sidebar-div-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.3rem 0.4rem;
+    font-size: 0.78rem;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background 0.1s;
+}
+
+.sidebar-div-item:hover {
+    background: #1e1e48;
+}
+
+.sidebar-div-ref {
+    font-weight: 600;
+    color: #8ab4f0;
+}
+
+.sidebar-div-cat {
+    font-size: 0.7rem;
+    color: #666680;
+    text-transform: capitalize;
+}
+
+/* === Main Workspace === */
+
+.workspace {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: #fafafa;
+}
+
+/* === Navigation === */
+
+.main-nav {
+    display: flex;
+    gap: 0;
+    border-bottom: 2px solid #dde3ea;
+    background: #fff;
+    flex-shrink: 0;
+}
+
+.nav-btn {
+    padding: 0.55rem 1rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: #fff;
+    color: #666;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+    letter-spacing: 0.03em;
+    margin-bottom: -2px;
+}
+
+.nav-btn.active {
+    color: #2c5f8a;
+    border-bottom-color: #2c5f8a;
+}
+
+.nav-btn:not(.active):hover {
+    background: #f5f5fa;
+    color: #333;
+}
+
+/* === App Sections === */
+
+.app-section {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1rem 1.25rem;
+    min-height: 0;
+}
+
+/* === Chat Panel === */
+
+.chat-panel {
+    width: 350px;
+    min-width: 350px;
+    background: #16163a;
+    color: #c8c8d8;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    border-left: 1px solid #2a2a4e;
+    transition: margin-right 0.2s ease;
+}
+
+.chat-panel.collapsed {
+    margin-right: -350px;
+}
+
+.chat-header {
+    padding: 0.6rem 0.85rem;
+    border-bottom: 1px solid #2a2a4e;
+}
+
+.chat-header h3 {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #8888aa;
+}
+
+.chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1rem 0.85rem;
+}
+
+.chat-placeholder {
+    color: #555570;
+    font-size: 0.85rem;
+    font-style: italic;
+    text-align: center;
+    margin-top: 2rem;
+}
+
+.chat-input-area {
+    padding: 0.6rem 0.85rem;
+    border-top: 1px solid #2a2a4e;
+}
+
+.chat-input-area input {
+    width: 100%;
+    padding: 0.5rem 0.65rem;
+    font-size: 0.85rem;
+    background: #1e1e48;
+    color: #d0d0e0;
+    border: 1px solid #3a3a5e;
+    border-radius: 5px;
+    outline: none;
+}
+
+.chat-input-area input::placeholder {
+    color: #555570;
+}
+
+.chat-input-area input:focus {
+    border-color: #4a90d9;
+}
+
+.chat-input-area input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* === Status Bar === */
+
+.status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.25rem 1rem;
+    background: #1a1a2e;
+    color: #666680;
+    font-size: 0.72rem;
+    flex-shrink: 0;
+    border-top: 1px solid #2a2a4e;
+}
+
+.status-connected {
+    color: #4caf50;
+}
+
+.status-disconnected {
+    color: #f44336;
 }
 
 /* === Error & Loading === */
@@ -229,6 +522,58 @@ header h1 {
 
 .divergence-panel h2 {
     color: #7a5a00;
+}
+
+/* === Search Bar === */
+
+.search-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+}
+
+#search-form {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    gap: 0;
+}
+
+#search {
+    flex: 1;
+    padding: 0.65rem 1rem;
+    font-size: 1rem;
+    border: 1.5px solid #c8cfd8;
+    border-right: none;
+    border-radius: 6px 0 0 6px;
+    outline: none;
+    background: #fff;
+    color: #1a1a2e;
+    transition: border-color 0.15s;
+}
+
+#search:focus {
+    border-color: #4a90d9;
+}
+
+#search-form button[type="submit"] {
+    padding: 0.65rem 1.25rem;
+    font-size: 1rem;
+    font-weight: 600;
+    background: #2c5f8a;
+    color: #fff;
+    border: 1.5px solid #2c5f8a;
+    border-radius: 0 6px 6px 0;
+    cursor: pointer;
+    transition: background 0.15s;
+    white-space: nowrap;
+}
+
+#search-form button[type="submit"]:hover {
+    background: #1e4a6e;
+    border-color: #1e4a6e;
 }
 
 /* === Hebrew & Greek Text === */
@@ -407,8 +752,8 @@ header h1 {
 /* === Divergence Browser === */
 
 .divergence-browser {
-    margin-top: 2.5rem;
-    padding-top: 1.75rem;
+    margin-top: 2rem;
+    padding-top: 1.5rem;
     border-top: 2px solid #e0e0e0;
 }
 
@@ -504,55 +849,18 @@ header h1 {
     border-bottom: none;
 }
 
-/* Reference column — bold */
+/* Reference column */
 .divergence-browser-table tbody td:first-child {
     font-weight: 600;
     color: #2c5f8a;
     white-space: nowrap;
 }
 
-/* Category column — styled pill */
+/* Category column */
 .divergence-browser-table tbody td:nth-child(2) {
     font-size: 0.82rem;
     color: #555;
     text-transform: capitalize;
-}
-
-/* === Navigation === */
-
-.main-nav {
-    display: flex;
-    gap: 0;
-    border: 1.5px solid #c8cfd8;
-    border-radius: 6px;
-    overflow: hidden;
-    margin-bottom: 1.5rem;
-}
-
-.nav-btn {
-    flex: 1;
-    padding: 0.6rem 1rem;
-    font-size: 0.9rem;
-    font-weight: 600;
-    background: #fff;
-    color: #555;
-    border: none;
-    cursor: pointer;
-    transition: background 0.15s, color 0.15s;
-    letter-spacing: 0.03em;
-}
-
-.nav-btn:not(:last-child) {
-    border-right: 1.5px solid #c8cfd8;
-}
-
-.nav-btn.active {
-    background: #2c5f8a;
-    color: #fff;
-}
-
-.nav-btn:not(.active):hover {
-    background: #f0f0f0;
 }
 
 /* === Word Study Section === */
@@ -728,23 +1036,47 @@ header h1 {
     color: #666;
 }
 
-/* ATC placeholder button */
+/* ATC button and results */
 .atc-btn {
     padding: 0.5rem 1rem;
     font-size: 0.85rem;
     font-weight: 600;
-    background: #ccc;
-    color: #777;
-    border: 1.5px solid #bbb;
+    background: #4a6fa5;
+    color: #fff;
+    border: 1.5px solid #3d5f8f;
     border-radius: 5px;
     cursor: pointer;
     margin-top: 1rem;
     transition: background 0.15s;
 }
+.atc-btn:hover { background: #3d5f8f; }
+.atc-btn:disabled { background: #999; cursor: wait; }
 
-.atc-btn:hover {
-    background: #bbb;
+#ws-atc-results { margin-top: 1rem; }
+#ws-atc-results h3 { margin-bottom: 0.5rem; font-size: 1rem; }
+
+.atc-result {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    margin-bottom: 0.5rem;
+    background: #fafafa;
 }
+.atc-score {
+    flex-shrink: 0;
+    font-weight: 700;
+    font-size: 0.85rem;
+    color: #4a6fa5;
+    min-width: 3rem;
+    text-align: right;
+}
+.atc-content { flex: 1; min-width: 0; }
+.atc-title { font-weight: 600; font-size: 0.9rem; margin-bottom: 0.25rem; }
+.atc-chunk { font-size: 0.82rem; color: #555; line-height: 1.4; }
+.atc-link { font-size: 0.8rem; color: #4a6fa5; text-decoration: none; }
+.atc-link:hover { text-decoration: underline; }
 
 /* Concept browser */
 .ws-concept-controls {
@@ -1235,11 +1567,255 @@ header h1 {
     background: #1e4a6e;
 }
 
+/* ================================================================ */
+/* === Bible Reader Styles === */
+/* ================================================================ */
+
+.reader-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+    padding: 0.5rem 0;
+}
+
+.reader-toolbar-bottom {
+    margin-top: 1rem;
+    margin-bottom: 0;
+    padding-top: 1rem;
+    border-top: 1px solid #e0e0e0;
+}
+
+.reader-breadcrumb {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #333;
+}
+
+.reader-nav-btn {
+    padding: 0.35rem 0.8rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    background: #2c5f8a;
+    color: #fff;
+    border: 1.5px solid #2c5f8a;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.reader-nav-btn:hover {
+    background: #1e4a6e;
+}
+
+.reader-nav-btn:disabled {
+    background: #ccc;
+    border-color: #ccc;
+    cursor: not-allowed;
+}
+
+.reader-placeholder {
+    text-align: center;
+    color: #888;
+    font-size: 0.95rem;
+    font-style: italic;
+    padding: 3rem 1rem;
+}
+
+/* Reader verse rows */
+.reader-content {
+    /* Container for verse rows */
+}
+
+.reader-verse-row {
+    display: flex;
+    gap: 1.5rem;
+    padding: 0.65rem 0;
+    border-bottom: 1px solid #eee;
+    align-items: flex-start;
+}
+
+.reader-verse-row:last-child {
+    border-bottom: none;
+}
+
+/* Verse number column */
+.reader-verse-num {
+    flex-shrink: 0;
+    width: 2.5rem;
+    text-align: right;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #2c5f8a;
+    padding-top: 0.5rem;
+    user-select: none;
+}
+
+/* MT column */
+.reader-mt-col {
+    flex: 1;
+    min-width: 0;
+    direction: rtl;
+    text-align: right;
+}
+
+.reader-mt-text {
+    font-family: "SBL Hebrew", "Ezra SIL", "Cardo", "Times New Roman", serif;
+    font-size: 1.2em;
+    line-height: 2;
+    word-spacing: 0.1em;
+    color: #1a1a2e;
+}
+
+/* LXX column */
+.reader-lxx-col {
+    flex: 1;
+    min-width: 0;
+}
+
+.reader-lxx-text {
+    font-family: "SBL Greek", "GFS Didot", "Cardo", "Palatino Linotype", "Georgia", serif;
+    font-size: 1.1em;
+    line-height: 2;
+    color: #1a1a2e;
+}
+
+.reader-lxx-empty {
+    font-size: 0.85rem;
+    color: #999;
+    font-style: italic;
+}
+
+/* Clickable words in Reader */
+.reader-word {
+    cursor: pointer;
+    transition: background 0.1s;
+    border-radius: 2px;
+    padding: 0 1px;
+}
+
+.reader-word:hover {
+    background: rgba(74, 144, 217, 0.15);
+}
+
+/* Divergence indicator on verse rows */
+.reader-verse-row.has-divergence {
+    border-left: 3px solid #f0c040;
+    padding-left: 0.5rem;
+}
+
+.reader-div-icon {
+    flex-shrink: 0;
+    width: 1.25rem;
+    cursor: pointer;
+    color: #c8a000;
+    padding-top: 0.5rem;
+    font-size: 0.85rem;
+    user-select: none;
+    transition: color 0.15s;
+}
+
+.reader-div-icon:hover {
+    color: #a08000;
+}
+
+/* Inline divergence detail (expandable) */
+.reader-div-detail {
+    background: #fff8e1;
+    border: 1px solid #f0d060;
+    border-radius: 5px;
+    padding: 0.6rem 0.85rem;
+    margin: 0.4rem 0 0.4rem 2.5rem;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    display: none;
+}
+
+.reader-div-detail.expanded {
+    display: block;
+}
+
+.reader-div-detail strong {
+    color: #7a5a00;
+}
+
+.reader-div-detail .div-row {
+    margin-bottom: 0.3rem;
+}
+
+/* Word tooltip */
+.word-tooltip {
+    position: fixed;
+    z-index: 999;
+    background: #1a1a2e;
+    color: #e0e0f0;
+    padding: 0.5rem 0.75rem;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    max-width: 280px;
+    pointer-events: none;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+}
+
+.word-tooltip .tt-word {
+    font-weight: 700;
+    font-size: 1em;
+    margin-bottom: 0.2rem;
+}
+
+.word-tooltip .tt-strongs {
+    color: #8ab4f0;
+    font-size: 0.85em;
+}
+
+.word-tooltip .tt-morph {
+    color: #999;
+    font-size: 0.8em;
+}
+
+.word-tooltip .tt-gloss {
+    color: #ccc;
+    font-style: italic;
+}
+
 /* === Responsive === */
 
+@media (max-width: 1200px) {
+    .sidebar {
+        margin-left: -250px;
+    }
+    .sidebar.show-mobile {
+        margin-left: 0;
+    }
+
+    .chat-panel {
+        margin-right: -350px;
+    }
+    .chat-panel.show-mobile {
+        margin-right: 0;
+    }
+}
+
 @media (max-width: 768px) {
-    header h1 {
-        font-size: 1.8rem;
+    .reader-verse-row {
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+
+    .reader-mt-col {
+        direction: rtl;
+        text-align: right;
+    }
+
+    .reader-lxx-col {
+        direction: ltr;
+        text-align: left;
+    }
+
+    .reader-verse-num {
+        text-align: left;
+        width: auto;
     }
 
     .search-bar {
@@ -1249,10 +1825,6 @@ header h1 {
 
     #search-form {
         width: 100%;
-    }
-
-    .lang-toggle {
-        align-self: flex-start;
     }
 
     .divergence-readings {
@@ -1295,16 +1867,8 @@ header h1 {
 }
 
 @media (max-width: 480px) {
-    body {
-        padding: 0 0.5rem 2rem;
-    }
-
-    header {
-        padding: 1.5rem 0 0.75rem;
-    }
-
-    header h1 {
-        font-size: 1.5rem;
+    .app-section {
+        padding: 0.75rem;
     }
 
     /* Hide morph column on very small screens */

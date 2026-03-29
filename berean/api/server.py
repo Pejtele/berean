@@ -12,6 +12,7 @@ from berean.core.parallel import parallel_lookup
 from berean.core.divergence import check_divergence, get_divergences, divergence_stats
 from berean.core.wordstudy import word_study, reverse_map, concept_study, list_concepts
 from berean.core.atc import query_atc, atc_on_verse, atc_stats
+from berean.core.chapter import get_chapter
 from berean.investigate.claims import (
     add_claim, add_coverage, auto_coverage, examine,
     claim_status, claim_coverage_report, undertested_claims, list_claims,
@@ -227,6 +228,41 @@ def atc_stats_endpoint():
 def atc_verse_endpoint(reference: str, limit: int = Query(default=5)):
     """Check if Darwin addressed a specific verse."""
     return atc_on_verse(reference, limit=limit)
+
+
+# ── Chapter Reader endpoint ───────────────────────────────────────────────
+
+@app.get("/api/books")
+def books_list(lang: str = Query(default=None), conn=Depends(get_db_conn)):
+    """List all OT books with names and chapter counts for the Bible Navigator."""
+    rows = conn.execute(
+        "SELECT book_id, name_en, name_pl, abbrev_en, abbrev_pl, total_chapters "
+        "FROM book_names ORDER BY mt_order"
+    ).fetchall()
+    effective_lang = lang or DEFAULT_LANG
+    return [
+        {
+            "book_id": r["book_id"],
+            "name": r["name_pl"] if effective_lang == "pl" and r["name_pl"] else r["name_en"],
+            "abbrev": r["abbrev_pl"] if effective_lang == "pl" and r["abbrev_pl"] else r["abbrev_en"],
+            "total_chapters": r["total_chapters"],
+        }
+        for r in rows
+    ]
+
+
+@app.get("/api/chapter/{book}/{chapter}")
+def chapter_endpoint(
+    book: str, chapter: int,
+    lang: str = Query(default=None),
+    conn=Depends(get_db_conn),
+):
+    """Return all data for a chapter: MT verses + words, LXX verses + words,
+    translations, and divergence flags."""
+    try:
+        return get_chapter(book, chapter, conn, lang=lang or DEFAULT_LANG)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 # Serve static files and index.html

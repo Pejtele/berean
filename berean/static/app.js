@@ -2,6 +2,12 @@
 
 let currentLang = 'pl';  // Default language
 
+// === Reader State ===
+let readerBook = null;
+let readerChapter = null;
+let readerTotalChapters = null;
+let booksData = [];       // cached from /api/books
+
 // === Search ===
 
 document.getElementById('search-form').addEventListener('submit', async (e) => {
@@ -151,6 +157,12 @@ function setLang(lang) {
     if (searchVal && document.getElementById('results').style.display !== 'none') {
         doLookup(searchVal);
     }
+    // Reload books for sidebar with new lang
+    loadBooks();
+    // Reload chapter if reader is active
+    if (readerBook && readerChapter) {
+        loadChapter(readerBook, readerChapter);
+    }
 }
 
 // === Divergence Browser ===
@@ -168,6 +180,7 @@ async function loadDivergenceBrowser() {
         if (!response.ok) throw new Error('Failed to load divergences');
         const data = await response.json();
         renderDivergenceTable(data);
+        renderSidebarDivergences(data);
     } catch (err) {
         console.error('Failed to load divergences:', err);
     }
@@ -188,11 +201,33 @@ function renderDivergenceTable(divergences) {
         const tr = document.createElement('tr');
         tr.addEventListener('click', () => {
             document.getElementById('search').value = d.reference;
+            showSection('parallel-lookup');
             doLookup(d.reference);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
         });
         tr.innerHTML = `<td>${escapeHtml(d.reference)}</td><td>${escapeHtml(d.category)}</td><td>${escapeHtml(d.mt_reading || '')}</td><td>${escapeHtml(d.lxx_reading || '')}</td>`;
         tbody.appendChild(tr);
+    });
+}
+
+function renderSidebarDivergences(divergences) {
+    const container = document.getElementById('sidebar-divergences');
+    container.innerHTML = '';
+
+    if (divergences.length === 0) {
+        container.innerHTML = '<p style="color:#555570;font-size:0.78rem;font-style:italic;">No divergences loaded.</p>';
+        return;
+    }
+
+    divergences.forEach(d => {
+        const item = document.createElement('div');
+        item.className = 'sidebar-div-item';
+        item.innerHTML = `<span class="sidebar-div-ref">${escapeHtml(d.reference)}</span><span class="sidebar-div-cat">${escapeHtml(d.category || '')}</span>`;
+        item.addEventListener('click', () => {
+            document.getElementById('search').value = d.reference;
+            showSection('parallel-lookup');
+            doLookup(d.reference);
+        });
+        container.appendChild(item);
     });
 }
 
@@ -231,10 +266,19 @@ function showSection(section) {
     document.querySelectorAll('.app-section').forEach(el => {
         el.style.display = 'none';
     });
-    document.getElementById('section-' + section).style.display = 'block';
+    const sectionEl = document.getElementById('section-' + section);
+    if (sectionEl) {
+        sectionEl.style.display = 'flex';
+        // app-section uses flex for column layout in the reader
+        // but other sections just need block-level flow
+        if (section !== 'reader') {
+            sectionEl.style.display = 'block';
+        }
+    }
 
     document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
-    document.querySelector(`.nav-btn[data-section="${section}"]`).classList.add('active');
+    const activeBtn = document.querySelector(`.nav-btn[data-section="${section}"]`);
+    if (activeBtn) activeBtn.classList.add('active');
 
     // Load data on first visit
     if (section === 'word-study' && !wsConceptsLoaded) {
@@ -259,7 +303,7 @@ document.getElementById('ws-search-form').addEventListener('submit', (e) => {
     const query = document.getElementById('ws-search').value.trim();
     if (!query) return;
 
-    // Auto-detect: H/G prefix → word study, text → concept
+    // Auto-detect: H/G prefix -> word study, text -> concept
     if (/^[HGhg]\d+/.test(query)) {
         const strongs = query.toUpperCase();
         wsCurrentStrongs = strongs;
@@ -465,9 +509,57 @@ function renderConceptStudy(data) {
     renderTermEntries(data.lxx_results || [], lxxContainer);
 }
 
-// ATC placeholder
-document.getElementById('ws-atc-btn').addEventListener('click', () => {
-    showToast('ATC integration coming soon');
+// ATC RAG query
+document.getElementById('ws-atc-btn').addEventListener('click', async () => {
+    // Use the current ws-search value as the query basis
+    const searchInput = document.getElementById('ws-search').value.trim();
+    if (!searchInput) {
+        showToast('Enter a Strong\'s number first');
+        return;
+    }
+
+    const headerText = document.getElementById('ws-header').textContent || '';
+    const query = headerText || searchInput;
+
+    const btn = document.getElementById('ws-atc-btn');
+    btn.textContent = 'Searching...';
+    btn.disabled = true;
+
+    try {
+        const response = await fetch(`/api/atc?q=${encodeURIComponent(query)}&limit=5`);
+        const data = await response.json();
+        const container = document.getElementById('ws-atc-list');
+        const panel = document.getElementById('ws-atc-results');
+
+        if (!data.available) {
+            container.innerHTML = '<p class="ws-empty">ATC database not found. Copy atc.db to data/atc/atc.db</p>';
+            panel.style.display = 'block';
+            return;
+        }
+
+        if (!data.results || data.results.length === 0) {
+            container.innerHTML = '<p class="ws-empty">No ATC results found.</p>';
+            panel.style.display = 'block';
+            return;
+        }
+
+        container.innerHTML = data.results.map(r => `
+            <div class="atc-result">
+                <div class="atc-score">${(r.score * 100).toFixed(1)}%</div>
+                <div class="atc-content">
+                    <div class="atc-title">${r.title || 'Untitled'}</div>
+                    <div class="atc-chunk">${r.chunk_text.substring(0, 300)}${r.chunk_text.length > 300 ? '...' : ''}</div>
+                    ${r.url ? `<a class="atc-link" href="${r.url}" target="_blank">Source</a>` : ''}
+                </div>
+            </div>
+        `).join('');
+        panel.style.display = 'block';
+    } catch (err) {
+        showToast('ATC query failed: ' + err.message);
+    } finally {
+        btn.textContent = 'Check ATC';
+        btn.disabled = false;
+    }
 });
 
 function showToast(message) {
@@ -715,8 +807,462 @@ document.getElementById('claim-examine-form').addEventListener('submit', async (
 });
 
 
+// ================================================================
+// === Bible Reader ===
+// ================================================================
+
+async function loadBooks() {
+    try {
+        const response = await fetch(`/api/books?lang=${currentLang}`);
+        if (!response.ok) throw new Error('Failed to load books');
+        booksData = await response.json();
+        renderBookSelect();
+    } catch (err) {
+        console.error('Failed to load books:', err);
+    }
+}
+
+function renderBookSelect() {
+    const select = document.getElementById('book-select');
+    const currentVal = select.value;
+    // Clear options after the default
+    while (select.options.length > 1) select.remove(1);
+
+    booksData.forEach(b => {
+        const opt = document.createElement('option');
+        opt.value = b.book_id;
+        opt.textContent = b.name;
+        select.appendChild(opt);
+    });
+
+    // Restore selection if possible
+    if (currentVal) {
+        select.value = currentVal;
+    }
+}
+
+document.getElementById('book-select').addEventListener('change', (e) => {
+    const bookId = e.target.value;
+    if (!bookId) {
+        document.getElementById('chapter-grid').innerHTML = '';
+        return;
+    }
+    const book = booksData.find(b => b.book_id === bookId);
+    if (!book) return;
+    renderChapterGrid(bookId, book.total_chapters);
+});
+
+function renderChapterGrid(bookId, totalChapters) {
+    const grid = document.getElementById('chapter-grid');
+    grid.innerHTML = '';
+
+    for (let i = 1; i <= totalChapters; i++) {
+        const btn = document.createElement('button');
+        btn.className = 'chapter-btn';
+        btn.textContent = i;
+        btn.addEventListener('click', () => {
+            // Highlight active chapter
+            grid.querySelectorAll('.chapter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            // Navigate to reader
+            showSection('reader');
+            loadChapter(bookId, i);
+        });
+
+        // If this is the current chapter, highlight it
+        if (bookId === readerBook && i === readerChapter) {
+            btn.classList.add('active');
+        }
+
+        grid.appendChild(btn);
+    }
+}
+
+// Quick jump
+document.getElementById('quick-jump').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const val = e.target.value.trim();
+    if (!val) return;
+
+    // Try to parse "BookName Chapter" or "BookName Ch"
+    const match = val.match(/^(.+?)\s+(\d+)$/);
+    if (!match) {
+        showToast('Format: Book Chapter (e.g. Gen 1)');
+        return;
+    }
+
+    const bookQuery = match[1].toLowerCase();
+    const chapter = parseInt(match[2], 10);
+
+    // Find matching book
+    const book = booksData.find(b =>
+        b.book_id.toLowerCase() === bookQuery ||
+        b.name.toLowerCase() === bookQuery ||
+        b.name.toLowerCase().startsWith(bookQuery) ||
+        (b.abbrev && b.abbrev.toLowerCase() === bookQuery)
+    );
+
+    if (!book) {
+        showToast('Book not found: ' + match[1]);
+        return;
+    }
+
+    if (chapter < 1 || chapter > book.total_chapters) {
+        showToast(`Chapter ${chapter} invalid for ${book.name} (1-${book.total_chapters})`);
+        return;
+    }
+
+    // Update book select and chapter grid
+    document.getElementById('book-select').value = book.book_id;
+    renderChapterGrid(book.book_id, book.total_chapters);
+
+    // Navigate
+    showSection('reader');
+    loadChapter(book.book_id, chapter);
+    e.target.value = '';
+});
+
+async function loadChapter(book, chapter) {
+    const loadingEl = document.getElementById('reader-loading');
+    const errorEl = document.getElementById('reader-error');
+    const contentEl = document.getElementById('reader-content');
+
+    loadingEl.style.display = 'block';
+    errorEl.style.display = 'none';
+    contentEl.innerHTML = '';
+    document.getElementById('reader-toolbar-bottom').style.display = 'none';
+
+    try {
+        const response = await fetch(`/api/chapter/${encodeURIComponent(book)}/${chapter}?lang=${currentLang}`);
+        if (!response.ok) {
+            const err = await response.json();
+            throw new Error(err.detail || 'Failed to load chapter');
+        }
+        const data = await response.json();
+
+        readerBook = data.book;
+        readerChapter = data.chapter;
+        readerTotalChapters = data.total_chapters;
+
+        renderChapter(data);
+        updateReaderNav();
+
+        // Show bottom toolbar
+        document.getElementById('reader-toolbar-bottom').style.display = 'flex';
+
+        // Update book select and chapter grid to match
+        document.getElementById('book-select').value = data.book;
+        renderChapterGrid(data.book, data.total_chapters);
+
+        // Scroll to top of reader
+        document.getElementById('section-reader').scrollTop = 0;
+    } catch (err) {
+        errorEl.textContent = err.message;
+        errorEl.style.display = 'block';
+    } finally {
+        loadingEl.style.display = 'none';
+    }
+}
+
+function renderChapter(data) {
+    const container = document.getElementById('reader-content');
+    container.innerHTML = '';
+
+    if (!data.verses || data.verses.length === 0) {
+        container.innerHTML = '<div class="reader-placeholder"><p>No verse data available for this chapter.</p></div>';
+        return;
+    }
+
+    data.verses.forEach(v => {
+        // Verse row
+        const row = document.createElement('div');
+        row.className = 'reader-verse-row';
+        if (v.has_divergence) {
+            row.classList.add('has-divergence');
+        }
+
+        // Verse number
+        const numEl = document.createElement('div');
+        numEl.className = 'reader-verse-num';
+        numEl.textContent = v.verse;
+        row.appendChild(numEl);
+
+        // MT column
+        const mtCol = document.createElement('div');
+        mtCol.className = 'reader-mt-col';
+        if (v.mt && v.mt.hebrew_text) {
+            const mtText = document.createElement('div');
+            mtText.className = 'reader-mt-text';
+            // Render individual words as clickable spans
+            if (v.mt.words && v.mt.words.length > 0) {
+                v.mt.words.forEach(w => {
+                    const span = document.createElement('span');
+                    span.className = 'reader-word';
+                    span.textContent = w.hebrew || '';
+                    span.dataset.strongs = w.strongs || '';
+                    span.dataset.morph = w.morph || '';
+                    span.dataset.gloss = w.gloss || '';
+                    span.dataset.type = 'mt';
+                    mtText.appendChild(span);
+                    mtText.appendChild(document.createTextNode(' '));
+                });
+            } else {
+                mtText.textContent = v.mt.hebrew_text;
+            }
+            mtCol.appendChild(mtText);
+        } else {
+            mtCol.innerHTML = '<span class="reader-lxx-empty">-</span>';
+        }
+        row.appendChild(mtCol);
+
+        // LXX column
+        const lxxCol = document.createElement('div');
+        lxxCol.className = 'reader-lxx-col';
+        if (v.lxx && v.lxx.greek_text) {
+            const lxxText = document.createElement('div');
+            lxxText.className = 'reader-lxx-text';
+            // Render individual words as clickable spans
+            if (v.lxx.words && v.lxx.words.length > 0) {
+                v.lxx.words.forEach(w => {
+                    const span = document.createElement('span');
+                    span.className = 'reader-word';
+                    span.textContent = w.greek || '';
+                    span.dataset.strongs = w.strongs || '';
+                    span.dataset.morph = w.morph || '';
+                    span.dataset.gloss = w.gloss || '';
+                    span.dataset.type = 'lxx';
+                    lxxText.appendChild(span);
+                    lxxText.appendChild(document.createTextNode(' '));
+                });
+            } else {
+                lxxText.textContent = v.lxx.greek_text;
+            }
+            lxxCol.appendChild(lxxText);
+        } else {
+            lxxCol.innerHTML = '<span class="reader-lxx-empty">No LXX mapping</span>';
+        }
+        row.appendChild(lxxCol);
+
+        // Divergence icon (if present)
+        if (v.has_divergence) {
+            const divIcon = document.createElement('div');
+            divIcon.className = 'reader-div-icon';
+            divIcon.textContent = '\u26A0';
+            divIcon.title = 'Known divergence — click to expand';
+            divIcon.dataset.verse = v.verse;
+            row.appendChild(divIcon);
+        }
+
+        container.appendChild(row);
+
+        // Divergence detail (hidden by default)
+        if (v.has_divergence && v.divergence) {
+            const divDetail = document.createElement('div');
+            divDetail.className = 'reader-div-detail';
+            divDetail.id = `reader-div-${v.verse}`;
+
+            let html = '';
+            if (v.divergence.category) {
+                html += `<div class="div-row"><strong>Category:</strong> ${escapeHtml(v.divergence.category)}</div>`;
+            }
+            if (v.divergence.mt_reading) {
+                html += `<div class="div-row"><strong>MT:</strong> ${escapeHtml(v.divergence.mt_reading)}</div>`;
+            }
+            if (v.divergence.lxx_reading) {
+                html += `<div class="div-row"><strong>LXX:</strong> ${escapeHtml(v.divergence.lxx_reading)}</div>`;
+            }
+            if (v.divergence.dss_witness) {
+                html += `<div class="div-row"><strong>DSS:</strong> ${escapeHtml(v.divergence.dss_witness)}</div>`;
+            }
+            if (v.divergence.scholarly_consensus) {
+                html += `<div class="div-row"><strong>Consensus:</strong> ${escapeHtml(v.divergence.scholarly_consensus)}</div>`;
+            }
+            divDetail.innerHTML = html;
+            container.appendChild(divDetail);
+        }
+    });
+}
+
+function updateReaderNav() {
+    const bookInfo = booksData.find(b => b.book_id === readerBook);
+    const bookName = bookInfo ? bookInfo.name : readerBook;
+    const breadcrumb = `${bookName} > Chapter ${readerChapter}`;
+
+    document.getElementById('reader-breadcrumb').textContent = breadcrumb;
+    document.getElementById('reader-breadcrumb-bottom').textContent = breadcrumb;
+
+    // Prev buttons
+    const canPrev = readerChapter > 1;
+    document.getElementById('reader-prev').disabled = !canPrev;
+    document.getElementById('reader-prev-bottom').disabled = !canPrev;
+
+    // Next buttons
+    const canNext = readerChapter < readerTotalChapters;
+    document.getElementById('reader-next').disabled = !canNext;
+    document.getElementById('reader-next-bottom').disabled = !canNext;
+}
+
+function navigateChapter(direction) {
+    if (!readerBook) return;
+    const newChapter = readerChapter + direction;
+    if (newChapter < 1 || newChapter > readerTotalChapters) return;
+    loadChapter(readerBook, newChapter);
+}
+
+// Prev/Next button handlers
+document.getElementById('reader-prev').addEventListener('click', () => navigateChapter(-1));
+document.getElementById('reader-next').addEventListener('click', () => navigateChapter(1));
+document.getElementById('reader-prev-bottom').addEventListener('click', () => navigateChapter(-1));
+document.getElementById('reader-next-bottom').addEventListener('click', () => navigateChapter(1));
+
+// === Word Tooltip (Reader) ===
+
+const tooltip = document.getElementById('word-tooltip');
+
+document.addEventListener('mouseover', (e) => {
+    const word = e.target.closest('.reader-word');
+    if (!word) return;
+
+    const strongs = word.dataset.strongs;
+    const morph = word.dataset.morph;
+    const gloss = word.dataset.gloss;
+    const type = word.dataset.type;
+
+    if (!strongs && !morph && !gloss) return;
+
+    let html = '';
+    html += `<div class="tt-word">${escapeHtml(word.textContent)}</div>`;
+    if (strongs) html += `<div class="tt-strongs">${escapeHtml(strongs)}</div>`;
+    if (morph) html += `<div class="tt-morph">${escapeHtml(morph)}</div>`;
+    if (gloss) html += `<div class="tt-gloss">${escapeHtml(gloss)}</div>`;
+
+    tooltip.innerHTML = html;
+    tooltip.style.display = 'block';
+
+    // Position near the word
+    const rect = word.getBoundingClientRect();
+    let top = rect.bottom + 6;
+    let left = rect.left;
+
+    // Keep tooltip in viewport
+    const ttRect = tooltip.getBoundingClientRect();
+    if (left + ttRect.width > window.innerWidth - 10) {
+        left = window.innerWidth - ttRect.width - 10;
+    }
+    if (top + ttRect.height > window.innerHeight - 10) {
+        top = rect.top - ttRect.height - 6;
+    }
+
+    tooltip.style.top = top + 'px';
+    tooltip.style.left = left + 'px';
+});
+
+document.addEventListener('mouseout', (e) => {
+    const word = e.target.closest('.reader-word');
+    if (word) {
+        tooltip.style.display = 'none';
+    }
+});
+
+// === Word Click (Reader -> Word Study) ===
+
+document.addEventListener('click', (e) => {
+    // Word click -> word study
+    const word = e.target.closest('.reader-word');
+    if (word) {
+        const strongs = word.dataset.strongs;
+        if (strongs) {
+            document.getElementById('ws-search').value = strongs;
+            showSection('word-study');
+            wsCurrentStrongs = strongs.toUpperCase();
+            wsCurrentOffset = 0;
+            doWordStudy(wsCurrentStrongs);
+            if (wsCurrentStrongs.startsWith('H')) {
+                doReverseMap(wsCurrentStrongs);
+            } else {
+                document.getElementById('ws-reverse-map').style.display = 'none';
+            }
+        }
+        return;
+    }
+
+    // Divergence icon click -> expand/collapse detail
+    const divIcon = e.target.closest('.reader-div-icon');
+    if (divIcon) {
+        const verse = divIcon.dataset.verse;
+        const detail = document.getElementById(`reader-div-${verse}`);
+        if (detail) {
+            detail.classList.toggle('expanded');
+        }
+        return;
+    }
+});
+
+// === Keyboard Navigation ===
+
+document.addEventListener('keydown', (e) => {
+    // Only handle arrow keys when Reader is visible and no input is focused
+    const activeTag = document.activeElement.tagName.toLowerCase();
+    if (activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select') return;
+
+    const readerSection = document.getElementById('section-reader');
+    if (readerSection.style.display === 'none') return;
+
+    if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        navigateChapter(-1);
+    } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        navigateChapter(1);
+    }
+});
+
+// === Sidebar & Chat Panel Toggle ===
+
+document.getElementById('sidebar-toggle').addEventListener('click', () => {
+    const sidebar = document.getElementById('sidebar');
+    const isMobile = window.innerWidth <= 1200;
+    if (isMobile) {
+        sidebar.classList.toggle('show-mobile');
+    } else {
+        sidebar.classList.toggle('collapsed');
+    }
+});
+
+document.getElementById('chat-toggle').addEventListener('click', () => {
+    const chat = document.getElementById('chat-panel');
+    const isMobile = window.innerWidth <= 1200;
+    if (isMobile) {
+        chat.classList.toggle('show-mobile');
+    } else {
+        chat.classList.toggle('collapsed');
+    }
+});
+
+// === Status Bar ===
+
+async function loadStats() {
+    try {
+        const response = await fetch('/api/stats');
+        if (!response.ok) return;
+        const data = await response.json();
+        document.getElementById('status-db').textContent = `DB: ${data.total || 0} divergences indexed`;
+    } catch (err) {
+        document.getElementById('status-db').textContent = 'DB: offline';
+        const connEl = document.getElementById('status-connection');
+        connEl.textContent = 'Disconnected';
+        connEl.className = 'status-disconnected';
+    }
+}
+
+
 // === Init ===
 
 document.addEventListener('DOMContentLoaded', () => {
     loadDivergenceBrowser();
+    loadBooks();
+    loadStats();
+    // Show Reader tab by default
+    showSection('reader');
 });
