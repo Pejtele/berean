@@ -23,3 +23,6 @@ berean = "berean.cli.main:cli"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "integration: end-to-end tests requiring real ingested data"
+]
