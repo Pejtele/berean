@@ -1,0 +1,204 @@
+"""
+berean/db.py — Database connection and schema management.
+
+SQLite is used as the storage backend. The schema covers:
+  - book_names       : canonical book metadata (names, abbreviations, ordering)
+  - verses_mt        : full verse text from the Masoretic Text (Hebrew OT)
+  - words_mt         : word-level MT data with morphology and Strong's numbers
+  - verses_lxx       : full verse text from the Septuagint (Greek OT)
+  - words_lxx        : word-level LXX data with morphology and Strong's numbers
+  - verses_translations : English / Polish verse translations
+  - verse_map        : correspondence table between MT and LXX versification
+  - divergences      : catalogue of textual differences between MT and LXX
+
+All tables use CREATE IF NOT EXISTS so this module is safe to call on startup
+even when the database already exists and is fully populated.
+"""
+
+import sqlite3
+from pathlib import Path
+
+from berean import config
+
+
+def get_connection(db_path=None) -> sqlite3.Connection:
+    """
+    Open (or create) an SQLite database at *db_path* and return the connection.
+
+    Using sqlite3.Row as the row_factory means query results behave like both
+    tuples AND dicts — you can access columns by name (row["book"]) or index (row[0]).
+
+    If db_path is None the function uses config.DB_PATH so callers don't need to
+    know the configured path.
+    """
+    if db_path is None:
+        db_path = config.DB_PATH
+
+    conn = sqlite3.connect(str(db_path))
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def create_tables(conn: sqlite3.Connection) -> None:
+    """
+    Create all application tables and indexes if they don't already exist.
+
+    Executed as a single transaction: either everything succeeds or nothing changes.
+    Safe to call repeatedly — all statements use IF NOT EXISTS.
+    """
+    conn.executescript("""
+        -- ── Book metadata ────────────────────────────────────────────────────
+        -- One row per biblical book. Stores names in all four languages used by
+        -- the app, plus canonical ordering in both the MT and LXX canons.
+        CREATE TABLE IF NOT EXISTS book_names (
+            book_id         TEXT PRIMARY KEY,
+            name_en         TEXT,
+            name_pl         TEXT,
+            name_he         TEXT,
+            name_gr         TEXT,
+            abbrev_en       TEXT,
+            abbrev_pl       TEXT,
+            mt_order        INTEGER,   -- ordering in Hebrew Bible / Protestant OT
+            lxx_order       INTEGER,   -- ordering in Septuagint
+            total_chapters  INTEGER
+        );
+
+        -- ── Masoretic Text verses ─────────────────────────────────────────────
+        -- One row per MT verse. Stores the full Hebrew text in two forms:
+        -- with cantillation marks (trop) and without (plain consonantal / voweled).
+        CREATE TABLE IF NOT EXISTS verses_mt (
+            id                          INTEGER PRIMARY KEY,
+            book                        TEXT,
+            chapter                     INTEGER,
+            verse                       INTEGER,
+            hebrew_text                 TEXT,               -- without cantillation
+            hebrew_text_cantillation    TEXT,               -- with full trop marks
+            transliteration             TEXT,
+            UNIQUE(book, chapter, verse)
+        );
+
+        -- ── Masoretic Text word analysis ─────────────────────────────────────
+        -- One row per word token within an MT verse.
+        -- word_position is 1-based so it can be used to reconstruct word order.
+        CREATE TABLE IF NOT EXISTS words_mt (
+            id              INTEGER PRIMARY KEY,
+            book            TEXT,
+            chapter         INTEGER,
+            verse           INTEGER,
+            word_position   INTEGER,    -- position within the verse (1-based)
+            hebrew_word     TEXT,
+            transliteration TEXT,
+            strongs_number  TEXT,       -- e.g. "H1254" for bara (create)
+            morphology      TEXT,       -- encoded morphology tag from morphHB
+            gloss_en        TEXT,
+            gloss_pl        TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_words_mt_ref     ON words_mt(book, chapter, verse);
+        CREATE INDEX IF NOT EXISTS idx_words_mt_strongs ON words_mt(strongs_number);
+
+        -- ── Septuagint verses ─────────────────────────────────────────────────
+        -- One row per LXX verse. The versification sometimes differs from MT
+        -- (e.g. Psalms, Jeremiah) — verse_map stores the correspondence.
+        CREATE TABLE IF NOT EXISTS verses_lxx (
+            id              INTEGER PRIMARY KEY,
+            book            TEXT,
+            chapter         INTEGER,
+            verse           INTEGER,
+            greek_text      TEXT,
+            transliteration TEXT,
+            UNIQUE(book, chapter, verse)
+        );
+
+        -- ── Septuagint word analysis ──────────────────────────────────────────
+        -- One row per word token within an LXX verse.
+        CREATE TABLE IF NOT EXISTS words_lxx (
+            id                  INTEGER PRIMARY KEY,
+            book                TEXT,
+            chapter             INTEGER,
+            verse               INTEGER,
+            word_position       INTEGER,
+            greek_word          TEXT,
+            transliteration     TEXT,
+            lxx_strongs_number  TEXT,   -- LXX-specific Strong's numbering (not same as Hebrew)
+            morphology          TEXT,
+            gloss_en            TEXT,
+            gloss_pl            TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_words_lxx_ref     ON words_lxx(book, chapter, verse);
+        CREATE INDEX IF NOT EXISTS idx_words_lxx_strongs ON words_lxx(lxx_strongs_number);
+
+        -- ── Verse translations ────────────────────────────────────────────────
+        -- Stores any number of English / Polish translations, keyed by translation_id
+        -- (e.g. "kjv", "esv", "ubg", "bw"). One row per verse per translation.
+        CREATE TABLE IF NOT EXISTS verses_translations (
+            id              INTEGER PRIMARY KEY,
+            book            TEXT,
+            chapter         INTEGER,
+            verse           INTEGER,
+            translation_id  TEXT,
+            language        TEXT,       -- ISO 639-1: "en" or "pl"
+            verse_text      TEXT,
+            UNIQUE(book, chapter, verse, translation_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_translations_ref ON verses_translations(book, chapter, verse);
+
+        -- ── MT–LXX verse mapping ──────────────────────────────────────────────
+        -- Explicit correspondence table for verses whose numbering differs between
+        -- the Masoretic Text and the Septuagint. Covers split verses, merged verses,
+        -- and books with structural differences (e.g. Jeremiah, Psalms, Daniel).
+        CREATE TABLE IF NOT EXISTS verse_map (
+            id              INTEGER PRIMARY KEY,
+            mt_book         TEXT,
+            mt_chapter      INTEGER,
+            mt_verse        INTEGER,
+            lxx_book        TEXT,
+            lxx_chapter     INTEGER,
+            lxx_verse       INTEGER,
+            confidence      TEXT,       -- "certain", "probable", "uncertain"
+            mapping_type    TEXT,       -- "1:1", "1:2", "2:1", "missing", etc.
+            notes           TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_verse_map_mt  ON verse_map(mt_book, mt_chapter, mt_verse);
+        CREATE INDEX IF NOT EXISTS idx_verse_map_lxx ON verse_map(lxx_book, lxx_chapter, lxx_verse);
+
+        -- ── Textual divergences catalogue ─────────────────────────────────────
+        -- Each row documents a specific place where MT and LXX (and optionally
+        -- DSS, Targum, Samaritan Pentateuch) read differently. Includes scholarly
+        -- consensus and notes in both English and Polish for bilingual display.
+        CREATE TABLE IF NOT EXISTS divergences (
+            id                      INTEGER PRIMARY KEY,
+            reference               TEXT,       -- e.g. "Gen 1:1" or "Ps 22:2"
+            category                TEXT,       -- e.g. "addition", "omission", "variant"
+            mt_reading              TEXT,
+            mt_reading_pl           TEXT,
+            lxx_reading             TEXT,
+            lxx_reading_pl          TEXT,
+            dss_witness             TEXT,       -- Dead Sea Scrolls evidence
+            targum_reading          TEXT,
+            sp_reading              TEXT,       -- Samaritan Pentateuch
+            nt_citation             TEXT,       -- NT quote of this passage (if any)
+            nt_follows              TEXT,       -- "mt", "lxx", "neither", "both"
+            scholarly_consensus     TEXT,
+            scholarly_consensus_pl  TEXT,
+            notes                   TEXT,
+            notes_pl                TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_divergences_ref ON divergences(reference);
+        CREATE INDEX IF NOT EXISTS idx_divergences_cat ON divergences(category);
+    """)
+
+
+def get_db() -> sqlite3.Connection:
+    """
+    Convenience function: open the application's main database, ensure the schema
+    exists, and return the connection.
+
+    Ensures the parent directory exists so SQLITE_DIR doesn't need to be created
+    manually before first use.
+    """
+    # Make sure data/sqlite/ exists before SQLite tries to open the file there
+    config.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+    conn = get_connection(config.DB_PATH)
+    create_tables(conn)
+    return conn

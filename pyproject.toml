@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "berean"
+version = "0.1.0"
+description = "Bible Evidence & Research Analysis Network"
+requires-python = ">=3.11"
+dependencies = [
+    "click>=8.0",
+    "lxml>=5.0",
+    "requests>=2.31",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+]
+
+[tool.setuptools.packages.find]
+include = ["berean*"]
+
+[project.scripts]
+berean = "berean.cli.main:cli"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

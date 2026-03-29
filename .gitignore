@@ -1,0 +1,7 @@
+venv/
+data/sources/
+data/sqlite/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/

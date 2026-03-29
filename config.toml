@@ -1,0 +1,9 @@
+[paths]
+data_dir = "./data"
+
+[server]
+host = "127.0.0.1"
+port = 8000
+
+[defaults]
+lang = "pl"
