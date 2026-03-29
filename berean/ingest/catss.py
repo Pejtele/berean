@@ -477,9 +477,19 @@ def _match_strongs(entries: list[dict], conn: sqlite3.Connection) -> dict:
     Attempt to match alignment entries to Strong's numbers from words_mt
     and words_lxx.
 
+    Three matching strategies (tried in order for each entry):
+    1. Exact match: stripped CATSS word == stripped morphhb/LXX word
+    2. Multi-word split: CATSS entry has spaces → try each sub-word
+    3. Prefix-stripped: morphhb uses ``/`` prefix separators (בְּ/רֵאשִׁית)
+       → after niqqud stripping, ``ב/ראשית`` won't match ``בראשית``
+       → we also store a prefix-stripped variant (``/`` removed)
+
     Returns a stats dict with match counts.
     """
     # Build Hebrew lookup: (book, chapter, verse) -> {stripped_word: strongs}
+    # We store BOTH the raw-stripped form and the /-stripped form so that
+    # morphhb "בְּ/רֵאשִׁית" → stripped "ב/ראשית" AND "בראשית" are both
+    # findable. CATSS "בראשית" (no /) will match the second form.
     heb_lookup: dict[tuple, dict[str, str]] = {}
     for row in conn.execute(
         "SELECT book, chapter, verse, hebrew_word, strongs_number "
@@ -491,6 +501,10 @@ def _match_strongs(entries: list[dict], conn: sqlite3.Connection) -> dict:
         stripped = _strip_hebrew(row["hebrew_word"])
         if stripped:
             heb_lookup[key][stripped] = row["strongs_number"]
+            # Also store with / removed — CATSS doesn't have prefix separators
+            no_slash = stripped.replace("/", "")
+            if no_slash != stripped:
+                heb_lookup[key][no_slash] = row["strongs_number"]
 
     # Build Greek lookup: (book, chapter, verse) -> {stripped_word: strongs}
     grk_lookup: dict[tuple, dict[str, str]] = {}
@@ -529,8 +543,23 @@ def _match_strongs(entries: list[dict], conn: sqlite3.Connection) -> dict:
 
             stripped_heb = _strip_hebrew(heb_word)
             verse_heb = heb_lookup.get(verse_key, {})
+            matched_heb = False
+
+            # Strategy 1: exact match
             if stripped_heb in verse_heb:
                 entry["hebrew_strongs"] = verse_heb[stripped_heb]
+                matched_heb = True
+            # Strategy 2: multi-word CATSS entry → try each sub-word
+            elif " " in stripped_heb:
+                for sub_word in stripped_heb.split():
+                    sub_stripped = sub_word.strip()
+                    if sub_stripped and sub_stripped in verse_heb:
+                        # Take the first matching sub-word's Strong's
+                        entry["hebrew_strongs"] = verse_heb[sub_stripped]
+                        matched_heb = True
+                        break
+
+            if matched_heb:
                 entry["confidence"] = "verified"
                 stats["heb_matched"] += 1
                 if is_dagesh:
@@ -543,11 +572,23 @@ def _match_strongs(entries: list[dict], conn: sqlite3.Connection) -> dict:
             stats["grk_total"] += 1
             stripped_grk = _strip_greek(grk_word)
             verse_grk = grk_lookup.get(verse_key, {})
+            matched_grk = False
+
+            # Strategy 1: exact match
             if stripped_grk in verse_grk:
                 entry["greek_strongs"] = verse_grk[stripped_grk]
-                if entry.get("confidence") == "verified":
-                    pass  # already verified from Hebrew
-                else:
+                matched_grk = True
+            # Strategy 2: multi-word CATSS entry → try each sub-word
+            elif " " in stripped_grk:
+                for sub_word in stripped_grk.split():
+                    sub_stripped = sub_word.strip()
+                    if sub_stripped and sub_stripped in verse_grk:
+                        entry["greek_strongs"] = verse_grk[sub_stripped]
+                        matched_grk = True
+                        break
+
+            if matched_grk:
+                if entry.get("confidence") != "verified":
                     entry["confidence"] = "verified"
                 stats["grk_matched"] += 1
             else:
