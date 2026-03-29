@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osis xmlns="http://www.bibletechnologies.net/2003/OSIS/namespace">
+<osisText osisIDWork="KJV" osisRefWork="defaultReferenceScheme" xml:lang="en">
+<div type="book" osisID="Gen">
+<chapter osisID="Gen.1">
+<verse osisID="Gen.1.1" sID="Gen.1.1"/>In the beginning God created the heaven and the earth.<verse eID="Gen.1.1"/>
+<verse osisID="Gen.1.2" sID="Gen.1.2"/>And the earth was without form, and void; and darkness <transChange type="added">was</transChange> upon the face of the deep.<verse eID="Gen.1.2"/>
+</chapter>
+</div>
+<div type="book" osisID="Deut">
+<chapter osisID="Deut.32">
+<verse osisID="Deut.32.8" sID="Deut.32.8"/>When the most High divided to the nations their inheritance, when he separated the sons of Adam, he set the bounds of the people according to the number of the children of Israel.<verse eID="Deut.32.8"/>
+</chapter>
+</div>
+</osisText>
+</osis>

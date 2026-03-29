@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osis xmlns="http://www.bibletechnologies.net/2003/OSIS/namespace">
+<osisText osisIDWork="BG" osisRefWork="defaultReferenceScheme" xml:lang="pl">
+<div type="book" osisID="Gen">
+<chapter osisID="Gen.1">
+<verse osisID="Gen.1.1" sID="Gen.1.1"/>Na początku stworzył Bóg niebo i ziemię.<verse eID="Gen.1.1"/>
+</chapter>
+</div>
+</osisText>
+</osis>
