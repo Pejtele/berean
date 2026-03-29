@@ -5,13 +5,23 @@ The LXX-Rahlfs-1935 repository stores each data layer in a separate numbered
 directory. All layers share a single global sequential word numbering, so
 layers can be cross-referenced by word number.
 
-Directory structure expected inside lxx_dir:
-  01_*/          — accented Greek word text (one word per row: "1,Ἐν")
-  03a_*/         — morphology codes (one code per row: "1,P")
-  06_*/          — English glosses (one gloss per row: "1,In")
-  07_*/          — Strong's numbers (one number per row: "1,G1722")
-  08_*/          — versification: maps verse references to first word numbers
-                   ("Gen.1.1,1" means Gen 1:1 starts at word 1)
+Directory structure expected inside lxx_dir (real repo has multiple files per
+directory — we pick specific ones):
+
+  01_wordlist_unicode/
+    text_accented.csv   — accented Greek text: "1\\t1\\tἐν"  (3 tab-separated cols)
+
+  03a_morphology_with_JTauber_patches/
+    patched_623693.csv  — morphology codes: "1\\tP"  (2 tab-separated cols)
+
+  06_English_gloss/
+    beta.csv            — English glosses: "1\\tin"  (2 tab-separated cols)
+
+  07_StrongNumber/
+    final_Strongs.csv   — Strong's numbers: "1\\tG1722"  (2 tab-separated cols)
+
+  08_versification/
+    ccat/E-verse.csv    — verse boundaries: "1\\t1\\t「Gen 1:1」"  (3 tab-separated cols)
 
 The versification file lets us determine the word range for every verse:
   - verse N spans words [first_word_N .. first_word_(N+1) - 1]
@@ -24,6 +34,7 @@ Protestant canon) and skip the A variant.
 """
 
 import csv
+import re
 import sqlite3
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -61,65 +72,131 @@ RAHLFS_TO_CANONICAL = {
 # CSV loading helpers
 # ---------------------------------------------------------------------------
 
+def _detect_delimiter(csv_path: Path) -> str:
+    """
+    Auto-detect the delimiter of a CSV file by inspecting the first line.
+
+    The real LXX-Rahlfs-1935 repo uses tab-separated files while the test
+    fixtures may use commas.  We check whether the first non-empty line
+    contains a tab character; if so, use tab, otherwise comma.
+    """
+    with csv_path.open(encoding="utf-8") as fh:
+        for line in fh:
+            if line.strip():
+                return "\t" if "\t" in line else ","
+    return ","
+
+
 def _load_word_csv(csv_path: Path) -> Dict[int, str]:
     """
-    Load a two-column CSV of the form ``word_number,value`` into a dict.
+    Load a word-level CSV into a dict mapping word_number -> value.
 
-    The CSV files in LXX-Rahlfs-1935 have no header row. Each line contains
-    a global sequential word number and a single text value (word form,
-    morphology code, gloss, or Strong's number).
+    Handles two formats found in LXX-Rahlfs-1935:
+      - 2-column: ``word_number <sep> value``
+      - 3-column: ``word_number <sep> word_number <sep> value``
+        (used by text_accented.csv where the second column duplicates the id)
+
+    The value is always the *last* column.  The word number is always the
+    *first* column.
 
     Returns {word_number: value_string}.
     """
+    delimiter = _detect_delimiter(csv_path)
     result: Dict[int, str] = {}
     with csv_path.open(encoding="utf-8", newline="") as fh:
-        reader = csv.reader(fh)
+        reader = csv.reader(fh, delimiter=delimiter)
         for row in reader:
             if not row or not row[0].strip():
                 continue
             word_num = int(row[0].strip())
-            # Values may themselves contain commas (e.g. multi-word glosses),
-            # so join everything after the first column.
-            value = ",".join(row[1:]).strip() if len(row) > 1 else ""
+            # Take the last column as the value — works for both 2-col and
+            # 3-col layouts.
+            value = row[-1].strip() if len(row) > 1 else ""
             result[word_num] = value
     return result
 
 
+# Pattern for E-verse.csv references: 「Book ch:vs」
+_EVERSE_REF_RE = re.compile(r"「(.+?)\s+(\d+):(\d+)」")
+
+
 def _load_versification_csv(csv_path: Path) -> List[Tuple[str, int]]:
     """
-    Load the versification CSV into a sorted list of (reference, first_word) tuples.
+    Load the versification CSV into a sorted list of (reference, first_word)
+    tuples.
 
-    Each row maps a verse reference string (e.g. "Gen.1.1") to the global
-    word number at which that verse begins. The list is sorted ascending by
-    first_word so we can determine each verse's word range using the next
-    entry's first_word - 1 as the upper bound.
+    Handles two formats:
+      - Dot-delimited (fixtures): ``Book.ch.vs <sep> first_word``
+      - E-verse bracket format (real repo):
+        ``word_num <sep> word_num <sep> 「Book ch:vs」``
+        Here the first column is the word number that starts the verse.
 
     Returns [(reference_str, first_word_number), ...] sorted by first_word.
+    The reference_str is always normalised to ``Book.chapter.verse`` for
+    downstream parsing by ``_parse_ref()``.
     """
+    delimiter = _detect_delimiter(csv_path)
     rows: List[Tuple[str, int]] = []
     with csv_path.open(encoding="utf-8", newline="") as fh:
-        reader = csv.reader(fh)
+        reader = csv.reader(fh, delimiter=delimiter)
         for row in reader:
             if not row or not row[0].strip():
                 continue
-            ref = row[0].strip()
-            first_word = int(row[1].strip())
+
+            # Detect format by checking for bracket characters in last col.
+            last_col = row[-1].strip() if row else ""
+            if "「" in last_col:
+                # E-verse format: word_num \t word_num \t 「Book ch:vs」
+                m = _EVERSE_REF_RE.search(last_col)
+                if m is None:
+                    continue
+                book, chapter, verse = m.group(1), m.group(2), m.group(3)
+                ref = f"{book}.{chapter}.{verse}"
+                first_word = int(row[0].strip())
+            else:
+                # Dot-delimited format: Book.ch.vs <sep> first_word
+                ref = row[0].strip()
+                first_word = int(row[1].strip())
+
             rows.append((ref, first_word))
+
     rows.sort(key=lambda t: t[1])
     return rows
 
 
-def _find_single_csv(parent_dir: Path) -> Optional[Path]:
-    """
-    Return the first CSV file found directly inside *parent_dir*, or None.
+# ---------------------------------------------------------------------------
+# File-finding helpers
+# ---------------------------------------------------------------------------
 
-    Used when we know a directory contains exactly one data CSV (the real
-    LXX-Rahlfs-1935 layout) or a small set of fixtures.
+# Known target file names per directory prefix.  When a directory contains
+# multiple CSVs we pick the one listed here.  The versification entry uses
+# a subpath (ccat/E-verse.csv) because the target lives in a subdirectory.
+_TARGET_FILES: Dict[str, List[str]] = {
+    "01_":  ["text_accented.csv"],
+    "03a_": ["patched_623693.csv", "patched_623685.csv"],
+    "06_":  ["beta.csv"],
+    "07_":  ["final_Strongs.csv"],
+    "08_":  ["ccat/E-verse.csv"],
+}
+
+
+def _find_target_csv(parent_dir: Path, prefix: str) -> Optional[Path]:
     """
-    csvs = list(parent_dir.glob("*.csv"))
-    if not csvs:
-        return None
-    return csvs[0]
+    Find the correct CSV file inside *parent_dir* for the given *prefix*.
+
+    First tries known target names from _TARGET_FILES.  Falls back to the
+    first ``*.csv`` in the directory (for simple fixture layouts that have
+    exactly one CSV).
+    """
+    candidates = _TARGET_FILES.get(prefix, [])
+    for name in candidates:
+        path = parent_dir / name
+        if path.exists():
+            return path
+
+    # Fallback: pick the first CSV directly inside the directory.
+    csvs = sorted(parent_dir.glob("*.csv"))
+    return csvs[0] if csvs else None
 
 
 def _find_dir_by_prefix(lxx_dir: Path, prefix: str) -> Optional[Path]:
@@ -195,7 +272,7 @@ def ingest_lxx_from_csvs(conn: sqlite3.Connection, lxx_dir: Path) -> None:
             raise FileNotFoundError(
                 f"Could not find a directory starting with '{prefix}' in {lxx_dir}"
             )
-        csv_file = _find_single_csv(directory)
+        csv_file = _find_target_csv(directory, prefix)
         if csv_file is None:
             raise FileNotFoundError(
                 f"No CSV file found inside {directory}"
