@@ -9,6 +9,7 @@ let readerBook = null;
 let readerChapter = null;
 let readerTotalChapters = null;
 let booksData = [];       // cached from /api/books
+let pendingVerseHighlight = null;  // {verse, expandDivergence} set by citation clicks
 
 // === Search ===
 
@@ -964,11 +965,19 @@ async function loadChapter(book, chapter) {
         document.getElementById('book-select').value = data.book;
         renderChapterGrid(data.book, data.total_chapters);
 
-        // Scroll to top of reader
-        document.getElementById('section-reader').scrollTop = 0;
+        // Check for pending citation highlight
+        if (pendingVerseHighlight) {
+            const { verse, expandDivergence } = pendingVerseHighlight;
+            pendingVerseHighlight = null;
+            setTimeout(() => highlightVerse(verse, expandDivergence), 150);
+        } else {
+            // Scroll to top of reader (only when not navigating to a specific verse)
+            document.getElementById('section-reader').scrollTop = 0;
+        }
     } catch (err) {
         errorEl.textContent = err.message;
         errorEl.style.display = 'block';
+        pendingVerseHighlight = null; // Clear on error
     } finally {
         loadingEl.style.display = 'none';
     }
@@ -987,6 +996,7 @@ function renderChapter(data) {
         // Verse row
         const row = document.createElement('div');
         row.className = 'reader-verse-row';
+        row.dataset.verse = v.verse;
         if (v.has_divergence) {
             row.classList.add('has-divergence');
         }
@@ -1584,6 +1594,66 @@ function renderChatMarkdown(text) {
         .replace(/\n/g, '<br>');
 }
 
+// === Citation Click-Through Helpers ===
+
+function navigateToVerse(book, chapter, verse, expandDivergence = false) {
+    const chapterNum = parseInt(chapter);
+    pendingVerseHighlight = { verse, expandDivergence };
+    showSection('reader');
+    // If already on the right chapter, highlight immediately
+    if (readerBook === book && readerChapter === chapterNum) {
+        pendingVerseHighlight = null;
+        setTimeout(() => highlightVerse(verse, expandDivergence), 100);
+    } else {
+        loadChapter(book, chapterNum);
+    }
+}
+
+function highlightVerse(verse, expandDivergence = false) {
+    const verseRow = document.querySelector(`.reader-verse-row[data-verse="${verse}"]`);
+    if (!verseRow) return;
+
+    verseRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    verseRow.classList.add('cited-highlight');
+    verseRow.addEventListener('animationend', () => {
+        verseRow.classList.remove('cited-highlight');
+    }, { once: true });
+
+    // Auto-expand divergence panel if requested
+    if (expandDivergence) {
+        const divDetail = document.getElementById(`reader-div-${verse}`);
+        if (divDetail && !divDetail.classList.contains('expanded')) {
+            divDetail.classList.add('expanded');
+            // Also highlight the divergence panel
+            divDetail.classList.add('cited-highlight');
+            divDetail.addEventListener('animationend', () => {
+                divDetail.classList.remove('cited-highlight');
+            }, { once: true });
+        }
+    }
+}
+
+function highlightCanvasNode(nodeId) {
+    const nodeInfo = canvasNodes[nodeId];
+    if (!nodeInfo) return;
+
+    const container = document.getElementById('canvas-container');
+    const nodeEl = nodeInfo.el;
+
+    // Pan canvas to center the node
+    container.scrollTo({
+        left: nodeInfo.data.x - container.clientWidth / 2 + (nodeInfo.data.width || 280) / 2,
+        top: nodeInfo.data.y - container.clientHeight / 2 + 100,
+        behavior: 'smooth'
+    });
+
+    // Pulse highlight
+    nodeEl.classList.add('node-cited');
+    nodeEl.addEventListener('animationend', () => {
+        nodeEl.classList.remove('node-cited');
+    }, { once: true });
+}
+
 function parseChatCitations(msgEl) {
     const textEl = msgEl.querySelector('.chat-text');
     if (!textEl) return;
@@ -1600,38 +1670,78 @@ function parseChatCitations(msgEl) {
         .replace(/\[atc:([^\]]+)\]/g,
             '<a class="citation citation-atc" data-url="$1" href="#">ATC</a>');
 
-    // Click handlers for verse citations
+    // Click handlers for verse citations -> navigate to Reader, highlight verse
     textEl.querySelectorAll('.citation-verse').forEach(el => {
         el.addEventListener('click', (e) => {
             e.preventDefault();
             const ref = el.dataset.ref;
             const parts = ref.split('.');
             if (parts.length === 3) {
-                document.getElementById('search').value = ref;
-                showSection('parallel-lookup');
-                doLookup(ref);
+                navigateToVerse(parts[0], parts[1], parseInt(parts[2]));
             }
         });
     });
 
-    // Click handlers for word citations
+    // Click handlers for word citations -> navigate to Word Study, run search
     textEl.querySelectorAll('.citation-word').forEach(el => {
         el.addEventListener('click', (e) => {
             e.preventDefault();
+            const strongs = el.dataset.strongs.toUpperCase();
             showSection('word-study');
-            document.getElementById('ws-search').value = el.dataset.strongs;
-            doWordSearch(el.dataset.strongs);
+            document.getElementById('ws-search').value = strongs;
+            wsCurrentStrongs = strongs;
+            wsCurrentOffset = 0;
+            doWordStudy(strongs);
+            if (strongs.startsWith('H')) {
+                doReverseMap(strongs);
+            } else {
+                document.getElementById('ws-reverse-map').style.display = 'none';
+            }
         });
     });
 
-    // Click handlers for divergence citations
+    // Click handlers for divergence citations -> navigate to Reader, highlight + expand divergence
     textEl.querySelectorAll('.citation-divergence').forEach(el => {
         el.addEventListener('click', (e) => {
             e.preventDefault();
             const ref = el.dataset.ref;
-            document.getElementById('search').value = ref;
-            showSection('parallel-lookup');
-            doLookup(ref);
+            const parts = ref.split('.');
+            if (parts.length === 3) {
+                navigateToVerse(parts[0], parts[1], parseInt(parts[2]), true);
+            }
+        });
+    });
+
+    // Click handlers for document citations -> open on canvas or show in modal
+    textEl.querySelectorAll('.citation-doc').forEach(el => {
+        el.addEventListener('click', (e) => {
+            e.preventDefault();
+            const docId = parseInt(el.dataset.docid);
+
+            // Open the document modal
+            openDocModal(docId);
+
+            // Check if a node for this document exists on canvas
+            const existingNodeId = Object.keys(canvasNodes).find(id => {
+                const node = canvasNodes[id];
+                return node.data.node_type === 'document' && node.data.reference_id === String(docId);
+            });
+
+            if (existingNodeId) {
+                // Switch to canvas and highlight the existing node
+                showSection('canvas');
+                setTimeout(() => highlightCanvasNode(existingNodeId), 300);
+            }
+        });
+    });
+
+    // Click handlers for ATC citations -> open in new tab
+    textEl.querySelectorAll('.citation-atc').forEach(el => {
+        el.addEventListener('click', (e) => {
+            e.preventDefault();
+            const url = el.dataset.url;
+            window.open(url, '_blank');
+            showToast('Opening ATC article...');
         });
     });
 }
