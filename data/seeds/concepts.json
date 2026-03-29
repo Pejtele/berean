@@ -1,0 +1,27 @@
+{
+    "divine_beings": {
+        "description": "Terms for divine/supernatural beings",
+        "mt_terms": ["H430", "H410", "H1121+H430", "H6918", "H7700", "H8163"],
+        "lxx_terms": ["G32", "G2316", "G1140", "G5207+G2316"]
+    },
+    "nephilim_giants": {
+        "description": "Nephilim, Rephaim, and giant-related terms",
+        "mt_terms": ["H5303", "H7497", "H6061", "H1368"],
+        "lxx_terms": ["G1095"]
+    },
+    "covenant": {
+        "description": "Covenant and treaty terminology",
+        "mt_terms": ["H1285", "H3772"],
+        "lxx_terms": ["G1242"]
+    },
+    "atonement_sacrifice": {
+        "description": "Atonement, sacrifice, and offering terms",
+        "mt_terms": ["H3722", "H2077", "H5930", "H2403", "H817"],
+        "lxx_terms": ["G2435", "G3646", "G4376"]
+    },
+    "spirit_wind": {
+        "description": "Spirit/wind/breath — ruach and pneuma",
+        "mt_terms": ["H7307", "H5397"],
+        "lxx_terms": ["G4151", "G4157"]
+    }
+}
