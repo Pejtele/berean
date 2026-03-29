@@ -3,6 +3,15 @@
 import re
 from pathlib import Path
 
+# morphHB prefix/particle pseudo-codes (not real Strong's numbers)
+PARTICLE_GLOSSES = {
+    "Hb": "in, with, by",
+    "Hi": "marker of relation",
+    "Hk": "as, like",
+    "Hl": "to, for",
+    "Hm": "from",
+}
+
 
 def load_strongs_lexicon(lexicon_dir: Path) -> dict[str, str]:
     """Load Strong's Hebrew lexicon from the openscriptures/HebrewLexicon repo.
@@ -39,10 +48,15 @@ def load_strongs_lexicon(lexicon_dir: Path) -> dict[str, str]:
                         # Look for meaning/gloss/definition text
                         for child in entry:
                             tag = child.tag.split("}")[-1] if "}" in child.tag else child.tag
-                            if tag in ("meaning", "gloss", "definition", "kjv_def"):
-                                text = child.text or ""
-                                if text.strip():
-                                    lexicon[entry_id] = text.strip()
+                            if tag in ("meaning", "gloss", "definition", "kjv_def", "usage"):
+                                # Use itertext() to handle mixed content where
+                                # glosses are split across <def> child elements
+                                # and surrounding text nodes (e.g., H430 elohim)
+                                text = ''.join(child.itertext()).strip()
+                                if text:
+                                    # Collapse whitespace from mixed content
+                                    text = ' '.join(text.split())
+                                    lexicon[entry_id] = text
                                     break
             except Exception:
                 continue
@@ -74,12 +88,16 @@ def build_glosses(conn, lexicon: dict[str, str] = None, sources_dir: Path = None
 
     updated = 0
     for strongs in numbers:
-        # Try exact match first
-        gloss = lexicon.get(strongs)
+        # Check particle pseudo-codes first
+        gloss = PARTICLE_GLOSSES.get(strongs)
+
+        # Try exact match in lexicon
+        if gloss is None:
+            gloss = lexicon.get(strongs)
 
         # If not found and has letter suffix (H1254a), try base number (H1254)
         if gloss is None:
-            base = re.sub(r'[a-z]+$', '', strongs)
+            base = re.sub(r'[a-z+]+$', '', strongs)
             if base != strongs:
                 gloss = lexicon.get(base)
 
