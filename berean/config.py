@@ -43,6 +43,22 @@ SERVER_PORT = int(_cfg.get("server", {}).get("port", 8000))
 # ── Defaults ──────────────────────────────────────────────────────────────────
 DEFAULT_LANG = _cfg.get("defaults", {}).get("lang", "pl")
 
+# ── ATC RAG configuration ────────────────────────────────────────────────────
+# The ATC corpus database is a local copy from the ATC RAG machine.
+# Copy it to data/atc/atc.db to enable ATC integration.
+_atc_cfg = _cfg.get("atc", {})
+ATC_DB_PATH = Path(_atc_cfg.get("db_path", str(DATA_DIR / "atc" / "atc.db")))
+if not ATC_DB_PATH.is_absolute():
+    ATC_DB_PATH = (PROJECT_ROOT / ATC_DB_PATH).resolve()
+ATC_MODEL_NAME = _atc_cfg.get("model", "all-MiniLM-L6-v2")
+
+# ── LLM configuration ────────────────────────────────────────────────────
+_llm_cfg = _cfg.get("llm", {})
+LLM_PROVIDER = _llm_cfg.get("provider", "local")
+LLM_BASE_URL = _llm_cfg.get("base_url", "http://localhost:11434/v1")
+LLM_MODEL = _llm_cfg.get("model", "llama3.1:8b")
+LLM_API_KEY_ENV = _llm_cfg.get("api_key_env", "")  # env var name for Anthropic key
+
 # ── Static files ──────────────────────────────────────────────────────────────
 # The web UI lives inside the berean package itself so it's always findable.
 STATIC_DIR = Path(__file__).parent / "static"

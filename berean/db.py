@@ -274,6 +274,19 @@ def create_tables(conn: sqlite3.Connection) -> None:
             embedding BLOB
         );
         CREATE INDEX IF NOT EXISTS idx_doc_chunks_doc ON document_chunks(document_id);
+
+        -- ── Chat messages ────────────────────────────────────────────────────
+        -- Persists chat conversation history per workspace so the user can
+        -- pick up where they left off across sessions.
+        CREATE TABLE IF NOT EXISTS chat_messages (
+            id INTEGER PRIMARY KEY,
+            workspace_id INTEGER DEFAULT 1,
+            role TEXT,              -- "user" or "assistant"
+            content TEXT,
+            citations TEXT,         -- JSON array of parsed citation markers
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_chat_messages_ws ON chat_messages(workspace_id, created_at);
     """)
 
 

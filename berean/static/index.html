@@ -366,13 +366,30 @@
         <!-- ── Chat Panel ── -->
         <aside id="chat-panel" class="chat-panel">
             <div class="chat-header">
-                <h3>Chat</h3>
+                <h3>Research Assistant</h3>
+                <div class="chat-header-actions">
+                    <button id="chat-clear" class="chat-header-btn" title="Clear history">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                    </button>
+                </div>
             </div>
-            <div class="chat-messages">
-                <p class="chat-placeholder">Chat coming soon</p>
+            <div id="chat-status" class="chat-status"></div>
+            <div id="chat-messages" class="chat-messages">
+                <div class="chat-welcome">
+                    <p>Ask about any passage, word, or theological topic.</p>
+                    <p class="chat-welcome-hint">Try: "What does Deuteronomy 32:8 say about the divine council?"</p>
+                </div>
+            </div>
+            <div id="chat-typing" class="chat-typing" style="display:none">
+                <span class="typing-dot"></span>
+                <span class="typing-dot"></span>
+                <span class="typing-dot"></span>
             </div>
             <div class="chat-input-area">
-                <input type="text" id="chat-input" placeholder="Ask about this passage..." disabled>
+                <textarea id="chat-input" placeholder="Ask about the text..." rows="2"></textarea>
+                <button id="chat-send" class="chat-send-btn" title="Send message">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                </button>
             </div>
         </aside>
     </div>

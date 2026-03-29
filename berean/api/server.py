@@ -1,9 +1,10 @@
 """FastAPI server for Berean — serves JSON API and static web UI."""
 
+import json
 import tempfile
 from fastapi import FastAPI, Query, Depends, HTTPException, UploadFile, Form
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pathlib import Path
 from pydantic import BaseModel
 
@@ -17,6 +18,10 @@ from berean.core.chapter import get_chapter
 from berean.core.documents import (
     upload_document, search_documents, list_documents,
     get_document, delete_document, document_stats,
+)
+from berean.core.chat import (
+    chat as chat_fn, chat_stream as chat_stream_fn,
+    check_llm_available, parse_citations, build_context, format_system_prompt,
 )
 from berean.investigate.claims import (
     add_claim, add_coverage, auto_coverage, examine,
@@ -51,6 +56,10 @@ class ExaminationCreate(BaseModel):
 class DocSearchRequest(BaseModel):
     query: str
     limit: int = 5
+
+class ChatRequest(BaseModel):
+    message: str
+    workspace_id: int = 1
 
 
 def get_db_conn():
@@ -304,6 +313,168 @@ def delete_doc(doc_id: int, conn=Depends(get_db_conn)):
 def search_docs(body: DocSearchRequest, conn=Depends(get_db_conn)):
     """Semantic search across documents."""
     return search_documents(body.query, conn, limit=body.limit)
+
+
+# ── Chat endpoints ────────────────────────────────────────────────────────
+
+def _load_chat_history(conn, workspace_id: int, limit: int = 20) -> list[dict]:
+    """Load recent chat messages as conversation history for the LLM."""
+    rows = conn.execute(
+        """SELECT role, content FROM chat_messages
+           WHERE workspace_id = ?
+           ORDER BY created_at DESC LIMIT ?""",
+        (workspace_id, limit),
+    ).fetchall()
+    # Reverse so oldest first (LLM expects chronological order)
+    return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
+
+
+def _save_chat_message(conn, workspace_id: int, role: str, content: str, citations: list | None = None):
+    """Persist a chat message."""
+    conn.execute(
+        """INSERT INTO chat_messages (workspace_id, role, content, citations)
+           VALUES (?, ?, ?, ?)""",
+        (workspace_id, role, content, json.dumps(citations) if citations else None),
+    )
+    conn.commit()
+
+
+@app.get("/api/chat/status")
+def chat_status():
+    """Check if the LLM backend is reachable."""
+    return check_llm_available()
+
+
+@app.post("/api/chat")
+def chat_endpoint(body: ChatRequest, conn=Depends(get_db_conn)):
+    """Non-streaming chat. Returns {response, citations, context_summary}."""
+    # Load conversation history
+    history = _load_chat_history(conn, body.workspace_id)
+
+    # Save user message
+    _save_chat_message(conn, body.workspace_id, "user", body.message)
+
+    # Call LLM
+    result = chat_fn(body.message, history, conn)
+
+    if result["error"]:
+        # Still save the error as context, but return it
+        return {
+            "response": None,
+            "error": result["error"],
+            "context_summary": {
+                "references_found": result["context"].get("references_found", []),
+                "atc_count": len(result["context"].get("atc_results", [])),
+                "doc_count": len(result["context"].get("doc_results", [])),
+            },
+        }
+
+    response_text = result["response"]
+    citations = parse_citations(response_text) if response_text else []
+
+    # Save assistant message
+    _save_chat_message(conn, body.workspace_id, "assistant", response_text, citations)
+
+    return {
+        "response": response_text,
+        "citations": citations,
+        "context_summary": {
+            "references_found": result["context"].get("references_found", []),
+            "atc_count": len(result["context"].get("atc_results", [])),
+            "doc_count": len(result["context"].get("doc_results", [])),
+        },
+    }
+
+
+@app.get("/api/chat/stream")
+async def chat_stream_endpoint(
+    message: str = Query(...),
+    workspace_id: int = Query(default=1),
+    conn=Depends(get_db_conn),
+):
+    """Streaming chat via Server-Sent Events."""
+    # Load conversation history
+    history = _load_chat_history(conn, workspace_id)
+
+    # Save user message
+    _save_chat_message(conn, workspace_id, "user", message)
+
+    def event_generator():
+        full_response = []
+        try:
+            for chunk in chat_stream_fn(message, history, conn):
+                full_response.append(chunk)
+                # SSE format: data: <text>\n\n
+                yield f"data: {chunk}\n\n"
+            yield "data: [DONE]\n\n"
+
+            # Save the complete assistant response
+            complete_text = "".join(full_response)
+            if complete_text and not complete_text.startswith("ERROR:"):
+                citations = parse_citations(complete_text)
+                _save_chat_message(conn, workspace_id, "assistant", complete_text, citations)
+        except Exception as e:
+            yield f"data: ERROR: {e}\n\n"
+            yield "data: [DONE]\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",  # Disable nginx buffering
+        },
+    )
+
+
+@app.get("/api/chat/history")
+def chat_history(
+    workspace_id: int = Query(default=1),
+    limit: int = Query(default=50),
+    conn=Depends(get_db_conn),
+):
+    """Return recent chat messages for a workspace."""
+    rows = conn.execute(
+        """SELECT id, workspace_id, role, content, citations, created_at
+           FROM chat_messages
+           WHERE workspace_id = ?
+           ORDER BY created_at DESC LIMIT ?""",
+        (workspace_id, limit),
+    ).fetchall()
+
+    messages = []
+    for r in reversed(rows):
+        msg = {
+            "id": r["id"],
+            "role": r["role"],
+            "content": r["content"],
+            "created_at": r["created_at"],
+        }
+        if r["citations"]:
+            try:
+                msg["citations"] = json.loads(r["citations"])
+            except (json.JSONDecodeError, TypeError):
+                msg["citations"] = []
+        else:
+            msg["citations"] = []
+        messages.append(msg)
+
+    return messages
+
+
+@app.delete("/api/chat/history")
+def clear_chat_history(
+    workspace_id: int = Query(default=1),
+    conn=Depends(get_db_conn),
+):
+    """Clear chat history for a workspace."""
+    conn.execute(
+        "DELETE FROM chat_messages WHERE workspace_id = ?",
+        (workspace_id,),
+    )
+    conn.commit()
+    return {"cleared": True, "workspace_id": workspace_id}
 
 
 # ── Chapter Reader endpoint ───────────────────────────────────────────────

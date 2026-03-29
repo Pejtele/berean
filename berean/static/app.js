@@ -1480,6 +1480,300 @@ document.addEventListener('keydown', (e) => {
 });
 
 
+// ================================================================
+// === Chat Panel ===
+// ================================================================
+
+let chatLLMAvailable = false;
+
+async function checkChatStatus() {
+    try {
+        const resp = await fetch('/api/chat/status');
+        if (!resp.ok) throw new Error('Status check failed');
+        const data = await resp.json();
+        chatLLMAvailable = data.available;
+
+        const statusEl = document.getElementById('chat-status');
+        if (!data.available) {
+            statusEl.textContent = `LLM not connected. Start Ollama or configure config.toml (${data.provider}: ${data.model})`;
+            statusEl.classList.add('visible');
+        } else {
+            statusEl.classList.remove('visible');
+        }
+    } catch (err) {
+        // API not reachable — still show the chat panel but note LLM is unavailable
+        const statusEl = document.getElementById('chat-status');
+        statusEl.textContent = 'LLM status unknown — server may be starting up.';
+        statusEl.classList.add('visible');
+    }
+}
+
+async function loadChatHistory() {
+    try {
+        const resp = await fetch('/api/chat/history?workspace_id=1&limit=50');
+        if (!resp.ok) return;
+        const messages = await resp.json();
+        if (messages.length > 0) {
+            // Clear welcome message
+            const container = document.getElementById('chat-messages');
+            container.innerHTML = '';
+            messages.forEach(msg => {
+                appendChatMessage(msg.role, msg.content, false);
+            });
+            scrollChatToBottom();
+        }
+    } catch (err) {
+        console.error('Failed to load chat history:', err);
+    }
+}
+
+function scrollChatToBottom() {
+    const container = document.getElementById('chat-messages');
+    container.scrollTop = container.scrollHeight;
+}
+
+function appendChatMessage(role, text, scroll = true) {
+    const container = document.getElementById('chat-messages');
+
+    // Remove welcome message if present
+    const welcome = container.querySelector('.chat-welcome');
+    if (welcome) welcome.remove();
+
+    const msg = document.createElement('div');
+    msg.className = `chat-msg chat-msg-${role}`;
+
+    const roleLabel = role === 'user' ? 'You' : 'Berean';
+    msg.innerHTML = `
+        <div class="chat-role">${roleLabel}</div>
+        <div class="chat-text">${text ? renderChatMarkdown(escapeHtml(text)) : ''}</div>
+    `;
+
+    container.appendChild(msg);
+    if (scroll) scrollChatToBottom();
+    return msg;
+}
+
+function showChatTyping(show) {
+    const typing = document.getElementById('chat-typing');
+    typing.style.display = show ? 'flex' : 'none';
+    if (show) scrollChatToBottom();
+}
+
+function renderChatMarkdown(text) {
+    // Simple inline markdown rendering
+    return text
+        // Headings: ### text -> <h4>text</h4>
+        .replace(/^### (.+)$/gm, '<h4>$1</h4>')
+        .replace(/^## (.+)$/gm, '<h4>$1</h4>')
+        // Bold: **text** -> <strong>text</strong>
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        // Italic: *text* -> <em>text</em>
+        .replace(/\*(.+?)\*/g, '<em>$1</em>')
+        // Inline code: `text` -> <code>text</code>
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        // Newlines -> <br>
+        .replace(/\n/g, '<br>');
+}
+
+function parseChatCitations(msgEl) {
+    const textEl = msgEl.querySelector('.chat-text');
+    if (!textEl) return;
+
+    textEl.innerHTML = textEl.innerHTML
+        .replace(/\[verse:([A-Z0-9]+\.\d+\.\d+)\]/g,
+            '<a class="citation citation-verse" data-ref="$1" href="#">$1</a>')
+        .replace(/\[word:(H\d+|G\d+)\]/g,
+            '<a class="citation citation-word" data-strongs="$1" href="#">$1</a>')
+        .replace(/\[divergence:([A-Z0-9]+\.\d+\.\d+)\]/g,
+            '<a class="citation citation-divergence" data-ref="$1" href="#">$1</a>')
+        .replace(/\[doc:(\d+)\]/g,
+            '<a class="citation citation-doc" data-docid="$1" href="#">Doc #$1</a>')
+        .replace(/\[atc:([^\]]+)\]/g,
+            '<a class="citation citation-atc" data-url="$1" href="#">ATC</a>');
+
+    // Click handlers for verse citations
+    textEl.querySelectorAll('.citation-verse').forEach(el => {
+        el.addEventListener('click', (e) => {
+            e.preventDefault();
+            const ref = el.dataset.ref;
+            const parts = ref.split('.');
+            if (parts.length === 3) {
+                document.getElementById('search').value = ref;
+                showSection('parallel-lookup');
+                doLookup(ref);
+            }
+        });
+    });
+
+    // Click handlers for word citations
+    textEl.querySelectorAll('.citation-word').forEach(el => {
+        el.addEventListener('click', (e) => {
+            e.preventDefault();
+            showSection('word-study');
+            document.getElementById('ws-search').value = el.dataset.strongs;
+            doWordSearch(el.dataset.strongs);
+        });
+    });
+
+    // Click handlers for divergence citations
+    textEl.querySelectorAll('.citation-divergence').forEach(el => {
+        el.addEventListener('click', (e) => {
+            e.preventDefault();
+            const ref = el.dataset.ref;
+            document.getElementById('search').value = ref;
+            showSection('parallel-lookup');
+            doLookup(ref);
+        });
+    });
+}
+
+async function sendChatMessage() {
+    const input = document.getElementById('chat-input');
+    const message = input.value.trim();
+    if (!message) return;
+
+    // Add user message to UI
+    appendChatMessage('user', message);
+    input.value = '';
+    input.style.height = 'auto';
+
+    // Show typing indicator
+    showChatTyping(true);
+
+    // Disable send button while processing
+    const sendBtn = document.getElementById('chat-send');
+    sendBtn.disabled = true;
+
+    // Use SSE for streaming
+    try {
+        const url = `/api/chat/stream?message=${encodeURIComponent(message)}&workspace_id=1`;
+        const eventSource = new EventSource(url);
+
+        let assistantText = '';
+        const msgEl = appendChatMessage('assistant', '');
+        const textEl = msgEl.querySelector('.chat-text');
+
+        eventSource.onmessage = (event) => {
+            if (event.data === '[DONE]') {
+                eventSource.close();
+                showChatTyping(false);
+                sendBtn.disabled = false;
+                // Parse citations in the final message
+                parseChatCitations(msgEl);
+                return;
+            }
+
+            if (event.data.startsWith('ERROR:')) {
+                eventSource.close();
+                showChatTyping(false);
+                sendBtn.disabled = false;
+                textEl.innerHTML = `<span style="color: #d9a04a">${escapeHtml(event.data)}</span>`;
+                // Fall back to non-streaming if it was a connection issue
+                if (!chatLLMAvailable) {
+                    fallbackChatContext(message, textEl);
+                }
+                return;
+            }
+
+            assistantText += event.data;
+            textEl.innerHTML = renderChatMarkdown(escapeHtml(assistantText));
+            scrollChatToBottom();
+        };
+
+        eventSource.onerror = () => {
+            eventSource.close();
+            showChatTyping(false);
+            sendBtn.disabled = false;
+            // If we haven't received any text, fall back
+            if (!assistantText) {
+                fallbackChatContext(message, textEl);
+            }
+        };
+    } catch (err) {
+        showChatTyping(false);
+        sendBtn.disabled = false;
+        // Fallback to non-streaming
+        fallbackChat(message);
+    }
+}
+
+async function fallbackChat(message) {
+    try {
+        const resp = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message, workspace_id: 1 }),
+        });
+        const data = await resp.json();
+
+        if (data.response) {
+            const msgEl = appendChatMessage('assistant', data.response);
+            parseChatCitations(msgEl);
+        } else if (data.error) {
+            const msgEl = appendChatMessage('assistant', '');
+            const textEl = msgEl.querySelector('.chat-text');
+            fallbackChatContext(message, textEl, data.context_summary);
+        }
+    } catch (err) {
+        appendChatMessage('assistant', 'Unable to reach the server. Please check your connection.');
+    }
+}
+
+function fallbackChatContext(message, textEl, summary) {
+    // Show what Berean data was found even without LLM
+    let html = '<span style="color: #d9a04a">LLM not available.</span><br>';
+    if (summary) {
+        if (summary.references_found && summary.references_found.length > 0) {
+            html += `<br>References found: ${summary.references_found.map(r => `<a class="citation citation-verse" data-ref="${escapeHtml(r)}" href="#">${escapeHtml(r)}</a>`).join(', ')}`;
+        }
+        if (summary.atc_count > 0) {
+            html += `<br>ATC results: ${summary.atc_count} matches`;
+        }
+        if (summary.doc_count > 0) {
+            html += `<br>Document results: ${summary.doc_count} matches`;
+        }
+    }
+    html += '<br><br>Start Ollama or configure your LLM in config.toml to enable chat responses.';
+    textEl.innerHTML = html;
+}
+
+async function clearChatHistory() {
+    try {
+        await fetch('/api/chat/history?workspace_id=1', { method: 'DELETE' });
+        const container = document.getElementById('chat-messages');
+        container.innerHTML = `
+            <div class="chat-welcome">
+                <p>Ask about any passage, word, or theological topic.</p>
+                <p class="chat-welcome-hint">Try: "What does Deuteronomy 32:8 say about the divine council?"</p>
+            </div>
+        `;
+    } catch (err) {
+        console.error('Failed to clear chat history:', err);
+    }
+}
+
+// Chat event listeners
+document.getElementById('chat-send').addEventListener('click', sendChatMessage);
+
+document.getElementById('chat-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendChatMessage();
+    }
+});
+
+// Auto-resize textarea
+document.getElementById('chat-input').addEventListener('input', (e) => {
+    const textarea = e.target;
+    textarea.style.height = 'auto';
+    textarea.style.height = Math.min(textarea.scrollHeight, 120) + 'px';
+});
+
+document.getElementById('chat-clear').addEventListener('click', () => {
+    clearChatHistory();
+});
+
+
 // === Init ===
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -1487,6 +1781,8 @@ document.addEventListener('DOMContentLoaded', () => {
     loadBooks();
     loadStats();
     loadDocuments();
+    checkChatStatus();
+    loadChatHistory();
     // Show Reader tab by default
     showSection('reader');
 });
