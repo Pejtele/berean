@@ -52,6 +52,12 @@ if not ATC_DB_PATH.is_absolute():
     ATC_DB_PATH = (PROJECT_ROOT / ATC_DB_PATH).resolve()
 ATC_MODEL_NAME = _atc_cfg.get("model", "all-MiniLM-L6-v2")
 
+# ── Discovery (Serendipity Engine) configuration ────────────────────────
+_discovery_cfg = _cfg.get("discovery", {})
+DISCOVERY_ENABLED = _discovery_cfg.get("enabled", True)
+DISCOVERY_MIN_SIMILARITY = float(_discovery_cfg.get("min_similarity", 0.60))
+DISCOVERY_MAX_RESULTS = int(_discovery_cfg.get("max_results", 5))
+
 # ── LLM configuration ────────────────────────────────────────────────────
 _llm_cfg = _cfg.get("llm", {})
 LLM_PROVIDER = _llm_cfg.get("provider", "local")

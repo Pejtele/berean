@@ -36,6 +36,12 @@ async function doLookup(reference) {
         lastLookupData = data;
         renderResults(data);
         document.getElementById('results').style.display = 'block';
+
+        // Fire discovery for this verse lookup
+        if (data.mt && data.mt.reference) {
+            const ref = data.mt.reference;
+            fireDiscovery('verse_lookup', {book: ref.book || '', chapter: ref.chapter || 0, verse: ref.verse || 0});
+        }
     } catch (err) {
         showError(err.message);
     } finally {
@@ -345,6 +351,9 @@ async function doWordStudy(strongs) {
         wsCurrentTotal = data.total_occurrences;
         renderWordStudy(data);
         document.getElementById('ws-results').style.display = 'block';
+
+        // Fire discovery for this word study
+        fireDiscovery('word_study', {strongs: strongs, gloss: data.gloss || ''});
     } catch (err) {
         document.getElementById('ws-error').textContent = err.message;
         document.getElementById('ws-error').style.display = 'block';
@@ -958,6 +967,11 @@ async function loadChapter(book, chapter) {
         renderChapter(data);
         updateReaderNav();
 
+        // Fire discovery for the first verse of the chapter
+        if (data.verses && data.verses.length > 0) {
+            fireDiscovery('verse_lookup', {book: data.book, chapter: data.chapter, verse: data.verses[0].verse});
+        }
+
         // Show bottom toolbar
         document.getElementById('reader-toolbar-bottom').style.display = 'flex';
 
@@ -1451,6 +1465,9 @@ async function openDocModal(docId) {
         chunksEl.textContent = doc.chunk_count ? `${doc.chunk_count} chunks` : '';
         dateEl.textContent = doc.uploaded_at ? new Date(doc.uploaded_at).toLocaleDateString() : '';
 
+        // Fire discovery for this document
+        fireDiscovery('document_read', {document_id: docId, title: doc.title || ''});
+
         // Show content (truncate if very long)
         const content = doc.content_text || '';
         if (content.length > 50000) {
@@ -1755,6 +1772,9 @@ async function sendChatMessage() {
     appendChatMessage('user', message);
     input.value = '';
     input.style.height = 'auto';
+
+    // Fire discovery for the chat message
+    fireDiscovery('chat_message', {message: message});
 
     // Show typing indicator
     showChatTyping(true);
@@ -2337,6 +2357,119 @@ document.getElementById('doc-modal-pin').addEventListener('click', () => {
         title: title,
         body: text.substring(0, 500),
     }, null);
+});
+
+
+// === Serendipity Engine (Discovery) ===
+
+let discoveriesExpanded = true;
+
+async function fireDiscovery(actionType, context) {
+    // Non-blocking — fire and forget
+    try {
+        const resp = await fetch('/api/discover', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                action_type: actionType,
+                context: context,
+                workspace_id: 1
+            })
+        });
+        const data = await resp.json();
+        if (data.discoveries && data.discoveries.length > 0) {
+            renderDiscoveries(data.discoveries);
+        }
+    } catch (e) {
+        // Silently ignore — discovery is optional
+    }
+}
+
+function renderDiscoveries(discoveries) {
+    const panel = document.getElementById('discoveries-panel');
+    const list = document.getElementById('discoveries-list');
+    const badge = document.getElementById('discoveries-badge');
+
+    panel.style.display = 'flex';
+    badge.textContent = discoveries.length;
+
+    list.innerHTML = discoveries.map(d => `
+        <div class="discovery-card" data-source-type="${escapeHtml(d.source_type)}" data-source-id="${escapeHtml(d.source_id)}">
+            <div class="discovery-header">
+                <span class="discovery-type discovery-type-${escapeHtml(d.source_type)}">${escapeHtml(d.source_type)}</span>
+                <span class="discovery-workspace">${escapeHtml(d.source_workspace)}</span>
+                <span class="discovery-score">${Math.round(d.score * 100)}%</span>
+                <button class="discovery-dismiss" title="Dismiss">&times;</button>
+            </div>
+            <div class="discovery-title">${escapeHtml(d.title)}</div>
+            <div class="discovery-snippet">${escapeHtml(d.snippet)}</div>
+            <div class="discovery-why">${escapeHtml(d.why)}</div>
+            <div class="discovery-actions">
+                <button class="discovery-pin" title="Pin to canvas">Pin</button>
+            </div>
+        </div>
+    `).join('');
+
+    // Dismiss handler
+    list.querySelectorAll('.discovery-dismiss').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+            const card = e.target.closest('.discovery-card');
+            try {
+                await fetch('/api/discover/dismiss', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        source_type: card.dataset.sourceType,
+                        source_id: card.dataset.sourceId,
+                        workspace_id: 1
+                    })
+                });
+            } catch (err) { /* ignore */ }
+            card.remove();
+            badge.textContent = list.children.length;
+            if (list.children.length === 0) panel.style.display = 'none';
+        });
+    });
+
+    // Pin to canvas handler
+    list.querySelectorAll('.discovery-pin').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+            const card = e.target.closest('.discovery-card');
+            const title = card.querySelector('.discovery-title').textContent;
+            const snippet = card.querySelector('.discovery-snippet').textContent;
+            const sourceType = card.dataset.sourceType;
+
+            const nodeType = sourceType === 'atc' ? 'atc' : sourceType === 'document' ? 'document' : 'note';
+            try {
+                await fetch('/api/canvas/1/nodes', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        node_type: nodeType,
+                        content: {title: 'Discovery: ' + title, body: snippet},
+                        x: 100 + Math.random() * 400,
+                        y: 100 + Math.random() * 300
+                    })
+                });
+                showSection('canvas');
+                loadCanvas(1);
+            } catch (err) { /* ignore */ }
+        });
+    });
+}
+
+// Toggle discoveries panel expand/collapse
+document.getElementById('discoveries-header').addEventListener('click', () => {
+    const list = document.getElementById('discoveries-list');
+    const toggleBtn = document.getElementById('discoveries-toggle');
+    discoveriesExpanded = !discoveriesExpanded;
+    if (discoveriesExpanded) {
+        list.classList.remove('collapsed');
+        toggleBtn.classList.remove('collapsed');
+    } else {
+        list.classList.add('collapsed');
+        toggleBtn.classList.add('collapsed');
+    }
 });
 
 

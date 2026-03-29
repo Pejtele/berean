@@ -12,6 +12,11 @@ lang = "pl"
 db_path = "./data/atc/atc.db"
 model = "all-MiniLM-L6-v2"
 
+[discovery]
+enabled = true
+min_similarity = 0.60
+max_results = 5
+
 [llm]
 provider = "local"                          # "local" or "anthropic"
 base_url = "http://localhost:11434/v1"      # Ollama default; LM Studio uses :1234/v1

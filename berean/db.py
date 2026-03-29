@@ -327,6 +327,19 @@ def create_tables(conn: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_canvas_conn_ws ON canvas_connections(workspace_id);
 
+        -- ── Discovery seen (Serendipity Engine) ──────────────────────────────
+        -- Tracks which cross-dataset discovery results the user has dismissed
+        -- so they won't appear again in future discovery runs.
+        CREATE TABLE IF NOT EXISTS discovery_seen (
+            id INTEGER PRIMARY KEY,
+            workspace_id INTEGER DEFAULT 1,
+            source_type TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            seen_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_discovery_seen
+            ON discovery_seen(workspace_id, source_type, source_id);
+
         -- Insert default workspace if none exists
         INSERT OR IGNORE INTO workspaces (id, name, workspace_type, description)
         VALUES (1, 'Biblical Research', 'biblical', 'Default workspace for biblical textual criticism');

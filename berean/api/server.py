@@ -93,6 +93,16 @@ class ConnectionCreate(BaseModel):
     label: str | None = None
     color: str = "#cc0000"
 
+class DiscoverRequest(BaseModel):
+    action_type: str
+    context: dict
+    workspace_id: int = 1
+
+class DismissRequest(BaseModel):
+    source_type: str
+    source_id: str
+    workspace_id: int = 1
+
 
 def get_db_conn():
     """Dependency: yields a database connection, closes after request."""
@@ -621,6 +631,24 @@ def canvas_delete_connection(workspace_id: int, connection_id: int, conn=Depends
     if not delete_connection(conn, connection_id):
         raise HTTPException(status_code=404, detail=f"Connection {connection_id} not found")
     return {"deleted": True, "id": connection_id}
+
+
+# ── Discovery (Serendipity Engine) endpoints ──────────────────────────────
+
+@app.post("/api/discover")
+def discover_endpoint(body: DiscoverRequest, conn=Depends(get_db_conn)):
+    """Run cross-dataset discovery based on a user action."""
+    from berean.core.discovery import discover
+    results = discover(body.action_type, body.context, body.workspace_id, conn)
+    return {"discoveries": results}
+
+
+@app.post("/api/discover/dismiss")
+def dismiss_discovery_endpoint(body: DismissRequest, conn=Depends(get_db_conn)):
+    """Dismiss a discovery so it won't appear again."""
+    from berean.core.discovery import dismiss_discovery
+    dismiss_discovery(conn, body.workspace_id, body.source_type, body.source_id)
+    return {"ok": True}
 
 
 # Serve static files and index.html

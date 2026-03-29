@@ -2646,6 +2646,219 @@ body {
     gap: 0.5rem;
 }
 
+/* === Discoveries Panel (Serendipity Engine) === */
+
+.discoveries-panel {
+    border-top: 1px solid #2a2a4e;
+    background: #1a1a3a;
+    flex-shrink: 0;
+    max-height: 50%;
+    display: flex;
+    flex-direction: column;
+}
+
+.discoveries-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.85rem;
+    cursor: pointer;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #8888aa;
+    user-select: none;
+}
+
+.discoveries-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: #c0392b;
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.discoveries-toggle-btn {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 4px;
+    color: #777;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, transform 0.2s;
+}
+
+.discoveries-toggle-btn:hover {
+    background: rgba(255,255,255,0.08);
+    color: #bbb;
+}
+
+.discoveries-toggle-btn.collapsed {
+    transform: rotate(180deg);
+}
+
+.discoveries-list {
+    overflow-y: auto;
+    padding: 0 0.65rem 0.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.discoveries-list.collapsed {
+    display: none;
+}
+
+.discovery-card {
+    background: #1e1e44;
+    border: 1px solid #2a2a4e;
+    border-radius: 6px;
+    padding: 0.6rem 0.7rem;
+    border-left: 3px solid #555;
+    transition: border-color 0.15s;
+}
+
+.discovery-card[data-source-type="document"] {
+    border-left-color: #4a90d9;
+}
+
+.discovery-card[data-source-type="atc"] {
+    border-left-color: #8b5cf6;
+}
+
+.discovery-card[data-source-type="divergence"] {
+    border-left-color: #d9a04a;
+}
+
+.discovery-card[data-source-type="canvas_node"] {
+    border-left-color: #4caf50;
+}
+
+.discovery-header {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.3rem;
+}
+
+.discovery-type {
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: rgba(255,255,255,0.08);
+    color: #aaa;
+}
+
+.discovery-type-document { color: #6ab0ff; }
+.discovery-type-atc { color: #a78bfa; }
+.discovery-type-divergence { color: #f0c060; }
+.discovery-type-canvas_node { color: #66d96e; }
+
+.discovery-workspace {
+    font-size: 0.68rem;
+    color: #666680;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.discovery-score {
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: #7a7a9a;
+    background: rgba(255,255,255,0.06);
+    padding: 1px 5px;
+    border-radius: 3px;
+}
+
+.discovery-dismiss {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    background: transparent;
+    border: none;
+    color: #555;
+    cursor: pointer;
+    font-size: 1rem;
+    line-height: 1;
+    border-radius: 3px;
+    transition: background 0.15s, color 0.15s;
+}
+
+.discovery-dismiss:hover {
+    background: rgba(192, 57, 43, 0.2);
+    color: #e74c3c;
+}
+
+.discovery-title {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #c8c8d8;
+    margin-bottom: 0.2rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.discovery-snippet {
+    font-size: 0.72rem;
+    color: #888;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.discovery-why {
+    font-size: 0.68rem;
+    font-style: italic;
+    color: #6a6a8a;
+    margin-top: 0.3rem;
+}
+
+.discovery-actions {
+    margin-top: 0.35rem;
+    display: flex;
+    gap: 0.3rem;
+}
+
+.discovery-pin {
+    font-size: 0.68rem;
+    padding: 2px 8px;
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 4px;
+    color: #7a7a9a;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+
+.discovery-pin:hover {
+    background: rgba(255,255,255,0.08);
+    color: #aaa;
+}
+
 @media (max-width: 480px) {
     .app-section {
         padding: 0.75rem;
