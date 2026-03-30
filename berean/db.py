@@ -36,6 +36,11 @@ def get_connection(db_path=None) -> sqlite3.Connection:
 
     conn = sqlite3.connect(str(db_path), check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    # WAL mode: readers never block writers and vice versa.
+    conn.execute("PRAGMA journal_mode=WAL")
+    # Wait up to 5 s before raising "database is locked" — covers the brief
+    # window when a batch job holds the single write lock between commits.
+    conn.execute("PRAGMA busy_timeout=5000")
     return conn
 
 

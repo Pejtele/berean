@@ -153,6 +153,36 @@ def parse_osis_milestone(
     )
 
 
+def parse_osis_container(
+    conn: sqlite3.Connection,
+    xml_path: Path,
+    translation_id: str,
+    language: str,
+) -> None:
+    """Parse OSIS XML with container verse elements: <verse osisID="Gen.1.1">text</verse>."""
+    tree = etree.parse(str(xml_path))
+    root = tree.getroot()
+    rows = []
+
+    for verse_el in root.iter("{%s}verse" % OSIS_NS):
+        osis_id = verse_el.get("osisID")
+        if not osis_id:
+            continue
+        # Get all text content inside the verse element
+        verse_text = "".join(verse_el.itertext()).strip()
+        if verse_text:
+            row = _parse_osis_ref(osis_id, verse_text, translation_id, language)
+            if row is not None:
+                rows.append(row)
+
+    conn.executemany(
+        """INSERT OR REPLACE INTO verses_translations
+            (book, chapter, verse, translation_id, language, verse_text)
+        VALUES (?, ?, ?, ?, ?, ?)""",
+        rows,
+    )
+
+
 def _parse_osis_ref(
     ref: str,
     verse_text: str,
@@ -166,10 +196,11 @@ def _parse_osis_ref(
     corpus files without raising errors).
     """
     parts = ref.split(".")
-    if len(parts) != 3:
+    if len(parts) < 3:
         return None
 
-    osis_book, chapter_str, verse_str = parts
+    # OSIS refs may have extra suffixes (e.g. "Gen.1.1.seID.00002") — use first 3 parts only
+    osis_book, chapter_str, verse_str = parts[0], parts[1], parts[2]
     book = OSIS_TO_CANONICAL.get(osis_book)
     if book is None:
         return None
@@ -294,17 +325,34 @@ def ingest_translations(conn: sqlite3.Connection, sources_dir: Path) -> None:
     """
     conn.execute("DELETE FROM verses_translations")
 
-    kjv_path = sources_dir / "kjv" / "kjv.xml"
-    gdanska_path = sources_dir / "gdanska" / "bg.xml"
-    brenton_path = sources_dir / "brenton" / "brenton.xml"
+    # Try multiple known locations for each source
+    kjv_paths = [
+        sources_dir / "open-bibles" / "eng-kjv.osis.xml",
+        sources_dir / "kjv" / "kjv.xml",
+    ]
+    gdanska_paths = [
+        sources_dir / "open-bibles" / "pol-gdanska.osis.xml",
+        sources_dir / "gdanska" / "bg.xml",
+    ]
+    brenton_paths = [
+        sources_dir / "brenton" / "eng-Brenton_usfx.xml",
+        sources_dir / "brenton" / "brenton.xml",
+    ]
 
-    if kjv_path.exists():
-        parse_osis_milestone(conn, kjv_path, "KJV", "en")
+    for p in kjv_paths:
+        if p.exists():
+            parse_osis_milestone(conn, p, "KJV", "en")
+            break
 
-    if gdanska_path.exists():
-        parse_osis_milestone(conn, gdanska_path, "BG", "pl")
+    for p in gdanska_paths:
+        if p.exists():
+            # BG uses container <verse> elements, not milestones
+            parse_osis_container(conn, p, "BG", "pl")
+            break
 
-    if brenton_path.exists():
-        parse_brenton_usfx(conn, brenton_path)
+    for p in brenton_paths:
+        if p.exists():
+            parse_brenton_usfx(conn, p)
+            break
 
     conn.commit()

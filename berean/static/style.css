@@ -168,11 +168,28 @@ body {
     min-height: 0;
 }
 
+/* === Resize Handles === */
+
+.resize-handle {
+    width: 5px;
+    cursor: col-resize;
+    background: transparent;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 10;
+    transition: background 0.15s;
+}
+
+.resize-handle:hover,
+.resize-handle.active {
+    background: #4a90d9;
+}
+
 /* === Sidebar === */
 
 .sidebar {
     width: 250px;
-    min-width: 250px;
+    min-width: 150px;
     background: #16163a;
     color: #c8c8d8;
     overflow-y: auto;
@@ -614,7 +631,7 @@ body {
 
 .chat-panel {
     width: 350px;
-    min-width: 350px;
+    min-width: 200px;
     background: #16163a;
     color: #c8c8d8;
     display: flex;
@@ -2241,6 +2258,38 @@ body {
     background: rgba(74, 144, 217, 0.15);
 }
 
+/* Translation row below each verse */
+.reader-trans-container {
+    padding: 0.25rem 0 0.5rem 2.5rem;
+    border-bottom: 1px solid #f0f0f0;
+}
+
+.reader-trans-row {
+    display: flex;
+    gap: 0.25rem 0.75rem;
+    padding: 0.15rem 0;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: #555;
+}
+
+.reader-trans-label {
+    font-weight: 700;
+    font-size: 0.65rem;
+    color: #4a90d9;
+    min-width: 2rem;
+    flex-shrink: 0;
+}
+
+.reader-trans-text {
+    flex: 1;
+    min-width: 200px;
+}
+
+.reader-trans-secondary {
+    color: #999;
+}
+
 /* Divergence indicator on verse rows */
 .reader-verse-row.has-divergence {
     border-left: 3px solid #f0c040;
@@ -2487,6 +2536,12 @@ body {
     background-size: 20px 20px;
     background-color: #f8f8fc;
     min-height: 0;
+    cursor: grab;
+}
+
+.canvas-container.panning {
+    cursor: grabbing;
+    user-select: none;
 }
 
 .canvas-svg {

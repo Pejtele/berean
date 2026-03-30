@@ -9,10 +9,11 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from berean.config import DEFAULT_LANG, STATIC_DIR
-from berean.db import get_db
+from berean.db import get_db, get_connection
+from berean.config import DB_PATH
 from berean.core.parallel import parallel_lookup
 from berean.core.divergence import check_divergence, get_divergences, divergence_stats
-from berean.core.wordstudy import word_study, reverse_map, concept_study, list_concepts
+from berean.core.wordstudy import word_study, reverse_map, concept_study, list_concepts, search_by_text
 from berean.core.atc import query_atc, atc_on_verse, atc_stats
 from berean.core.chapter import get_chapter
 from berean.core.documents import (
@@ -35,6 +36,13 @@ from berean.core.canvas import (
 
 
 app = FastAPI(title="Berean API", description="Bible Evidence & Research Analysis Network")
+
+
+@app.on_event("startup")
+def startup_init_db():
+    """Run schema migrations + CREATE TABLE IF NOT EXISTS exactly once at startup."""
+    conn = get_db()  # handles migrations + create_tables
+    conn.close()
 
 
 # ── Request body models ──────────────────────────────────────────────────────
@@ -106,8 +114,9 @@ class DismissRequest(BaseModel):
 
 
 def get_db_conn():
-    """Dependency: yields a database connection, closes after request."""
-    conn = get_db()
+    """Dependency: yields a plain connection per request (no DDL — schema is
+    initialised once at startup to avoid per-request write contention)."""
+    conn = get_connection(DB_PATH)
     try:
         yield conn
     finally:
@@ -167,6 +176,17 @@ def word_study_endpoint(
 def reverse_map_endpoint(strongs: str, conn=Depends(get_db_conn)):
     """Show how a Hebrew Strong's number was translated into Greek across the LXX."""
     return reverse_map(strongs, conn)
+
+
+@app.get("/api/word-search")
+def word_search_endpoint(
+    q: str = Query(...),
+    lang: str = Query(default=None),
+    limit: int = Query(default=30),
+    conn=Depends(get_db_conn),
+):
+    """Search for a word in glosses and original-language text."""
+    return search_by_text(q, conn, lang=lang or DEFAULT_LANG, limit=limit)
 
 
 @app.get("/api/concepts")

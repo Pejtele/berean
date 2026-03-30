@@ -327,7 +327,7 @@ document.getElementById('ws-search-form').addEventListener('submit', (e) => {
     const query = document.getElementById('ws-search').value.trim();
     if (!query) return;
 
-    // Auto-detect: H/G prefix -> word study, text -> concept
+    // Auto-detect: H/G prefix -> word study by Strong's, text -> search glosses
     if (/^[HGhg]\d+/.test(query)) {
         const strongs = query.toUpperCase();
         wsCurrentStrongs = strongs;
@@ -339,10 +339,75 @@ document.getElementById('ws-search-form').addEventListener('submit', (e) => {
             document.getElementById('ws-reverse-map').style.display = 'none';
         }
     } else {
-        // Treat as concept name
-        doConceptStudy(query);
+        // Text search — find matching Strong's numbers by gloss/word text
+        doTextSearch(query);
     }
 });
+
+async function doTextSearch(query) {
+    document.getElementById('ws-loading').style.display = 'block';
+    document.getElementById('ws-error').style.display = 'none';
+    document.getElementById('ws-results').style.display = 'none';
+    document.getElementById('ws-reverse-map').style.display = 'none';
+
+    try {
+        const response = await fetch(`/api/word-search?q=${encodeURIComponent(query)}&lang=${currentLang}`);
+        if (!response.ok) throw new Error('Search failed');
+        const data = await response.json();
+
+        document.getElementById('ws-loading').style.display = 'none';
+        document.getElementById('ws-results').style.display = 'block';
+
+        const header = document.getElementById('ws-header');
+        const mtCount = (data.mt_results || []).length;
+        const lxxCount = (data.lxx_results || []).length;
+        header.textContent = `Search: "${query}" — ${mtCount} Hebrew + ${lxxCount} Greek matches`;
+
+        // Build results table
+        const tbody = document.querySelector('#ws-results table tbody');
+        tbody.innerHTML = '';
+
+        function addSection(label, results) {
+            if (!results || results.length === 0) return;
+            const headerRow = document.createElement('tr');
+            headerRow.innerHTML = `<td colspan="4" style="font-weight:700; padding-top:0.75rem; color:#4a90d9; border-bottom:1px solid #eee;">${escapeHtml(label)}</td>`;
+            tbody.appendChild(headerRow);
+
+            results.forEach(r => {
+                const tr = document.createElement('tr');
+                tr.style.cursor = 'pointer';
+                tr.innerHTML = `
+                    <td style="font-family:monospace; color:#4a90d9;">${escapeHtml(r.strongs || '')}</td>
+                    <td>${escapeHtml(r.word || '')}</td>
+                    <td>${escapeHtml(r.gloss || '')}</td>
+                    <td style="text-align:right; color:#888;">${r.count}x</td>
+                `;
+                tr.addEventListener('click', () => {
+                    document.getElementById('ws-search').value = r.strongs;
+                    wsCurrentStrongs = r.strongs;
+                    wsCurrentOffset = 0;
+                    doWordStudy(r.strongs);
+                    if (r.strongs.startsWith('H')) doReverseMap(r.strongs);
+                });
+                tbody.appendChild(tr);
+            });
+        }
+
+        addSection('Hebrew (MT)', data.mt_results);
+        addSection('Greek (LXX)', data.lxx_results);
+
+        if (mtCount === 0 && lxxCount === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" style="color:#888;">No results found</td></tr>';
+        }
+
+        // Hide pagination for text search results
+        document.getElementById('ws-pagination').style.display = 'none';
+    } catch (err) {
+        document.getElementById('ws-loading').style.display = 'none';
+        document.getElementById('ws-error').style.display = 'block';
+        document.getElementById('ws-error').textContent = err.message;
+    }
+}
 
 async function doWordStudy(strongs) {
     document.getElementById('ws-loading').style.display = 'block';
@@ -1120,6 +1185,35 @@ function renderChapter(data) {
         }
 
         container.appendChild(row);
+
+        // Translation rows — show all available translations
+        // Order: BG first when Polish, KJV first when English
+        if (v.translations) {
+            const order = currentLang === 'pl'
+                ? ['BG', 'KJV', 'BRENTON']
+                : ['KJV', 'BG', 'BRENTON'];
+
+            const transContainer = document.createElement('div');
+            transContainer.className = 'reader-trans-container';
+
+            for (const tid of order) {
+                const text = v.translations[tid];
+                if (!text) continue;
+                const transRow = document.createElement('div');
+                transRow.className = 'reader-trans-row';
+                const label = document.createElement('span');
+                label.className = 'reader-trans-label';
+                label.textContent = tid;
+                transRow.appendChild(label);
+                const txt = document.createElement('span');
+                txt.className = 'reader-trans-text';
+                txt.textContent = text;
+                transRow.appendChild(txt);
+                transContainer.appendChild(transRow);
+            }
+
+            container.appendChild(transContainer);
+        }
 
         // Divergence detail (hidden by default)
         if (v.has_divergence && v.divergence) {
@@ -2027,7 +2121,7 @@ function showConversationPicker(conversations) {
 
     const picker = document.createElement('div');
     picker.id = 'conversation-picker';
-    picker.style.cssText = 'position: absolute; top: 2.5rem; right: 0; left: 0; background: #1a1f2e; border: 1px solid #2a3040; border-radius: 6px; z-index: 100; max-height: 300px; overflow-y: auto; box-shadow: 0 4px 12px rgba(0,0,0,0.3);';
+    picker.style.cssText = 'position: absolute; top: 2.5rem; right: 0; left: 0; background: #1a1f2e; border: 1px solid #2a3040; border-radius: 0 0 6px 6px; z-index: 1000; max-height: 300px; overflow-y: auto; box-shadow: 0 4px 12px rgba(0,0,0,0.5);';
 
     // New conversation option
     const newBtn = document.createElement('div');
@@ -2067,11 +2161,11 @@ function showConversationPicker(conversations) {
         });
     }
 
-    // Insert into chat panel header
-    const chatHeader = document.querySelector('.chat-panel .chat-header');
-    if (chatHeader) {
-        chatHeader.style.position = 'relative';
-        chatHeader.appendChild(picker);
+    // Insert into chat panel (positioned relative to panel so it doesn't get clipped)
+    const chatPanel = document.getElementById('chat-panel');
+    if (chatPanel) {
+        chatPanel.style.position = 'relative';
+        chatPanel.appendChild(picker);
     }
 }
 
@@ -2081,6 +2175,10 @@ function hideConversationPicker() {
 }
 
 // Chat event listeners
+document.getElementById('chat-new-btn').addEventListener('click', () => {
+    startNewConversation();
+});
+
 document.getElementById('chat-send').addEventListener('click', sendChatMessage);
 
 document.getElementById('chat-input').addEventListener('keydown', (e) => {
@@ -2114,6 +2212,7 @@ let canvasNodes = {};           // {id: {el, data}}
 let canvasConnectionsData = []; // cached connection array
 let canvasZoom = 1.0;
 let canvasDragging = null;      // {nodeId, offsetX, offsetY}
+let canvasPanning = null;       // {startX, startY, scrollLeft, scrollTop}
 let connectingFrom = null;      // node ID when drawing a connection
 let canvasCurrentWorkspace = 1;
 let canvasLoaded = false;
@@ -2256,8 +2355,16 @@ function createNodeElement(node) {
     return el;
 }
 
-// Mouse move handler for dragging
+// Mouse move handler for node dragging + canvas panning
 document.addEventListener('mousemove', (e) => {
+    // Pan canvas
+    if (canvasPanning) {
+        const container = document.getElementById('canvas-container');
+        container.scrollLeft = canvasPanning.scrollLeft - (e.clientX - canvasPanning.startX);
+        container.scrollTop  = canvasPanning.scrollTop  - (e.clientY - canvasPanning.startY);
+        return; // don't process node drag while panning
+    }
+
     if (!canvasDragging) return;
 
     const { nodeId, offsetX, offsetY } = canvasDragging;
@@ -2275,6 +2382,13 @@ document.addEventListener('mousemove', (e) => {
 });
 
 document.addEventListener('mouseup', () => {
+    // End pan
+    if (canvasPanning) {
+        canvasPanning = null;
+        const container = document.getElementById('canvas-container');
+        container.classList.remove('panning');
+    }
+
     if (!canvasDragging) return;
     const { nodeId } = canvasDragging;
     const nodeInfo = canvasNodes[nodeId];
@@ -2454,6 +2568,48 @@ function applyCanvasZoom() {
     svg.style.transformOrigin = '0 0';
     document.getElementById('canvas-zoom-level').textContent = `${Math.round(canvasZoom * 100)}%`;
 }
+
+// Canvas pan: hold LMB on empty space and drag to scroll
+document.getElementById('canvas-container').addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;                       // LMB only
+    if (e.target.closest('.canvas-node')) return;     // ignore clicks on nodes
+    if (connectingFrom !== null) return;              // ignore during connection drawing
+
+    const container = e.currentTarget;
+    canvasPanning = {
+        startX: e.clientX,
+        startY: e.clientY,
+        scrollLeft: container.scrollLeft,
+        scrollTop: container.scrollTop,
+    };
+    container.classList.add('panning');
+    e.preventDefault();
+});
+
+// Ctrl+wheel: zoom toward mouse cursor
+document.getElementById('canvas-container').addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+
+    const container = document.getElementById('canvas-container');
+    const rect = container.getBoundingClientRect();
+
+    // Mouse position relative to container viewport
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+
+    // Canvas-space point under cursor before zoom
+    const canvasX = (container.scrollLeft + mouseX) / canvasZoom;
+    const canvasY = (container.scrollTop + mouseY) / canvasZoom;
+
+    const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+    canvasZoom = Math.min(Math.max(canvasZoom * factor, 0.2), 3.0);
+    applyCanvasZoom();
+
+    // Re-center on the same canvas point
+    container.scrollLeft = canvasX * canvasZoom - mouseX;
+    container.scrollTop  = canvasY * canvasZoom - mouseY;
+}, { passive: false });
 
 // Pin to Canvas: generic function callable from other tabs
 async function pinToCanvas(nodeType, content, referenceId) {
@@ -2666,6 +2822,56 @@ document.getElementById('discoveries-header').addEventListener('click', () => {
         toggleBtn.classList.add('collapsed');
     }
 });
+
+
+// === Panel Resize Handles ===
+
+(function initResizeHandles() {
+    const sidebar = document.getElementById('sidebar');
+    const chatPanel = document.getElementById('chat-panel');
+    const leftHandle = document.getElementById('resize-left');
+    const rightHandle = document.getElementById('resize-right');
+
+    function setupResize(handle, getTarget, getSide) {
+        let startX, startWidth;
+
+        handle.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            const target = getTarget();
+            if (!target || target.classList.contains('collapsed')) return;
+
+            startX = e.clientX;
+            startWidth = target.getBoundingClientRect().width;
+            handle.classList.add('active');
+            document.body.style.cursor = 'col-resize';
+            document.body.style.userSelect = 'none';
+
+            function onMouseMove(e) {
+                const delta = e.clientX - startX;
+                const side = getSide();
+                const newWidth = side === 'left'
+                    ? Math.max(150, Math.min(600, startWidth + delta))
+                    : Math.max(200, Math.min(700, startWidth - delta));
+                target.style.width = newWidth + 'px';
+                target.style.minWidth = newWidth + 'px';
+            }
+
+            function onMouseUp() {
+                handle.classList.remove('active');
+                document.body.style.cursor = '';
+                document.body.style.userSelect = '';
+                document.removeEventListener('mousemove', onMouseMove);
+                document.removeEventListener('mouseup', onMouseUp);
+            }
+
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', onMouseUp);
+        });
+    }
+
+    setupResize(leftHandle, () => sidebar, () => 'left');
+    setupResize(rightHandle, () => chatPanel, () => 'right');
+})();
 
 
 // === Workspace Management ===

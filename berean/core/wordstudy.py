@@ -183,6 +183,76 @@ def word_study(
     }
 
 
+# ── search_by_text ────────────────────────────────────────────────────────────
+
+def search_by_text(
+    query: str,
+    conn: sqlite3.Connection,
+    lang: str = "en",
+    limit: int = 30,
+) -> dict:
+    """Search for a word across glosses, Hebrew/Greek text, and Strong's numbers.
+
+    This is the fallback when the user types plain text (not a Strong's number
+    and not a concept name).  It searches:
+      1. English glosses in words_mt and words_lxx (LIKE %query%)
+      2. Hebrew/Greek word text (exact or partial match)
+
+    Returns dict with:
+      mt_results: list of {strongs, gloss, word, count} — distinct Strong's numbers matching
+      lxx_results: list of {strongs, gloss, word, count}
+    """
+    pattern = f"%{query}%"
+
+    # Search MT glosses for matching Strong's numbers
+    mt_rows = conn.execute(
+        """SELECT strongs_number, gloss_en, gloss_pl, hebrew_word, COUNT(*) as cnt
+           FROM words_mt
+           WHERE gloss_en LIKE ? OR gloss_pl LIKE ? OR hebrew_word LIKE ?
+           GROUP BY strongs_number
+           ORDER BY cnt DESC
+           LIMIT ?""",
+        (pattern, pattern, pattern, limit),
+    ).fetchall()
+
+    mt_results = []
+    for r in mt_rows:
+        if r["strongs_number"]:
+            mt_results.append({
+                "strongs": r["strongs_number"],
+                "gloss": _pick_gloss(r, lang),
+                "word": r["hebrew_word"],
+                "count": r["cnt"],
+            })
+
+    # Search LXX glosses
+    lxx_rows = conn.execute(
+        """SELECT lxx_strongs_number, gloss_en, gloss_pl, greek_word, COUNT(*) as cnt
+           FROM words_lxx
+           WHERE gloss_en LIKE ? OR gloss_pl LIKE ? OR greek_word LIKE ?
+           GROUP BY lxx_strongs_number
+           ORDER BY cnt DESC
+           LIMIT ?""",
+        (pattern, pattern, pattern, limit),
+    ).fetchall()
+
+    lxx_results = []
+    for r in lxx_rows:
+        if r["lxx_strongs_number"]:
+            lxx_results.append({
+                "strongs": r["lxx_strongs_number"],
+                "gloss": _pick_gloss(r, lang),
+                "word": r["greek_word"],
+                "count": r["cnt"],
+            })
+
+    return {
+        "query": query,
+        "mt_results": mt_results,
+        "lxx_results": lxx_results,
+    }
+
+
 # ── reverse_map ────────────────────────────────────────────────────────────────
 
 def reverse_map(strongs: str, conn: sqlite3.Connection) -> dict:
