@@ -74,6 +74,19 @@ def client_with_data():
                   VALUES ('DEU',32,8,'KJV','en','When the most High divided...')""")
     conn.execute("""INSERT INTO divergences (reference,category,mt_reading,lxx_reading,scholarly_consensus)
                   VALUES ('DEU.32.8','divine_council','sons of Israel','angels of God','LXX original')""")
+
+    # Seed word data for word study and claims tests
+    conn.execute("""INSERT INTO verses_mt (book,chapter,verse,hebrew_text)
+                  VALUES ('GEN',1,1,'test genesis hebrew')""")
+    conn.execute("""INSERT INTO words_mt (book,chapter,verse,word_position,hebrew_word,strongs_number,gloss_en)
+                  VALUES ('GEN',1,1,3,'אלהים','H430','God')""")
+    conn.execute("""INSERT INTO verses_lxx (book,chapter,verse,greek_text)
+                  VALUES ('GEN',1,1,'test genesis greek')""")
+    conn.execute("""INSERT INTO words_lxx (book,chapter,verse,word_position,greek_word,lxx_strongs_number,gloss_en)
+                  VALUES ('GEN',1,1,4,'θεός','G2316','God')""")
+    conn.execute("""INSERT INTO hebrew_greek_alignment
+                  (book,chapter,verse,word_position,hebrew_word,hebrew_strongs,greek_word,greek_strongs,alignment_type,confidence)
+                  VALUES ('GEN',1,1,3,'אלהים','H430','θεός','G2316','equivalent','verified')""")
     conn.commit()
 
     def override_db():

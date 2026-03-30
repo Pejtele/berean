@@ -65,6 +65,7 @@ class DocSearchRequest(BaseModel):
 class ChatRequest(BaseModel):
     message: str
     workspace_id: int = 1
+    conversation_id: int | None = None  # None = start new conversation
 
 class WorkspaceCreate(BaseModel):
     name: str
@@ -359,25 +360,63 @@ def search_docs(body: DocSearchRequest, conn=Depends(get_db_conn)):
 
 # ── Chat endpoints ────────────────────────────────────────────────────────
 
-def _load_chat_history(conn, workspace_id: int, limit: int = 20) -> list[dict]:
-    """Load recent chat messages as conversation history for the LLM."""
+MAX_USER_TURNS = 5  # Hard limit: 5 user questions per conversation
+
+
+def _get_or_create_conversation(conn, workspace_id: int, conversation_id: int | None, first_message: str) -> int:
+    """Get existing conversation or create a new one. Returns conversation_id."""
+    if conversation_id:
+        row = conn.execute(
+            "SELECT id, user_turns FROM conversations WHERE id = ? AND workspace_id = ?",
+            (conversation_id, workspace_id),
+        ).fetchone()
+        if row:
+            if row["user_turns"] >= MAX_USER_TURNS:
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Conversation limit reached ({MAX_USER_TURNS} questions). "
+                           "Start a new conversation to continue researching."
+                )
+            return row["id"]
+
+    # Create new conversation, title from first ~60 chars of first message
+    title = first_message[:60].strip()
+    if len(first_message) > 60:
+        title += "..."
+    cursor = conn.execute(
+        "INSERT INTO conversations (workspace_id, title, user_turns) VALUES (?, ?, 0)",
+        (workspace_id, title),
+    )
+    conn.commit()
+    return cursor.lastrowid
+
+
+def _load_conversation_history(conn, conversation_id: int) -> list[dict]:
+    """Load all messages in a conversation for the LLM context."""
     rows = conn.execute(
         """SELECT role, content FROM chat_messages
-           WHERE workspace_id = ?
-           ORDER BY created_at DESC LIMIT ?""",
-        (workspace_id, limit),
+           WHERE conversation_id = ?
+           ORDER BY created_at ASC""",
+        (conversation_id,),
     ).fetchall()
-    # Reverse so oldest first (LLM expects chronological order)
-    return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
+    return [{"role": r["role"], "content": r["content"]} for r in rows]
 
 
-def _save_chat_message(conn, workspace_id: int, role: str, content: str, citations: list | None = None):
-    """Persist a chat message."""
+def _save_chat_message(conn, conversation_id: int, workspace_id: int,
+                       role: str, content: str, citations: list | None = None):
+    """Persist a chat message and bump conversation turn count if user."""
     conn.execute(
-        """INSERT INTO chat_messages (workspace_id, role, content, citations)
-           VALUES (?, ?, ?, ?)""",
-        (workspace_id, role, content, json.dumps(citations) if citations else None),
+        """INSERT INTO chat_messages (conversation_id, workspace_id, role, content, citations)
+           VALUES (?, ?, ?, ?, ?)""",
+        (conversation_id, workspace_id, role, content,
+         json.dumps(citations) if citations else None),
     )
+    if role == "user":
+        conn.execute(
+            """UPDATE conversations SET user_turns = user_turns + 1,
+               updated_at = CURRENT_TIMESTAMP WHERE id = ?""",
+            (conversation_id,),
+        )
     conn.commit()
 
 
@@ -389,20 +428,23 @@ def chat_status():
 
 @app.post("/api/chat")
 def chat_endpoint(body: ChatRequest, conn=Depends(get_db_conn)):
-    """Non-streaming chat. Returns {response, citations, context_summary}."""
-    # Load conversation history
-    history = _load_chat_history(conn, body.workspace_id)
+    """Non-streaming chat with conversation tracking and 5-turn limit."""
+    # Get or create conversation (raises 429 if limit reached)
+    conv_id = _get_or_create_conversation(conn, body.workspace_id, body.conversation_id, body.message)
+
+    # Load conversation history (only this conversation, not all workspace messages)
+    history = _load_conversation_history(conn, conv_id)
 
     # Save user message
-    _save_chat_message(conn, body.workspace_id, "user", body.message)
+    _save_chat_message(conn, conv_id, body.workspace_id, "user", body.message)
 
     # Call LLM
     result = chat_fn(body.message, history, conn)
 
     if result["error"]:
-        # Still save the error as context, but return it
         return {
             "response": None,
+            "conversation_id": conv_id,
             "error": result["error"],
             "context_summary": {
                 "references_found": result["context"].get("references_found", []),
@@ -415,11 +457,17 @@ def chat_endpoint(body: ChatRequest, conn=Depends(get_db_conn)):
     citations = parse_citations(response_text) if response_text else []
 
     # Save assistant message
-    _save_chat_message(conn, body.workspace_id, "assistant", response_text, citations)
+    _save_chat_message(conn, conv_id, body.workspace_id, "assistant", response_text, citations)
+
+    # Get updated turn count
+    turns = conn.execute("SELECT user_turns FROM conversations WHERE id = ?", (conv_id,)).fetchone()
+    remaining = MAX_USER_TURNS - (turns["user_turns"] if turns else 0)
 
     return {
         "response": response_text,
+        "conversation_id": conv_id,
         "citations": citations,
+        "turns_remaining": remaining,
         "context_summary": {
             "references_found": result["context"].get("references_found", []),
             "atc_count": len(result["context"].get("atc_results", [])),
@@ -432,21 +480,31 @@ def chat_endpoint(body: ChatRequest, conn=Depends(get_db_conn)):
 async def chat_stream_endpoint(
     message: str = Query(...),
     workspace_id: int = Query(default=1),
+    conversation_id: int = Query(default=None),
     conn=Depends(get_db_conn),
 ):
-    """Streaming chat via Server-Sent Events."""
-    # Load conversation history
-    history = _load_chat_history(conn, workspace_id)
+    """Streaming chat with conversation tracking and 5-turn limit."""
+    # Get or create conversation (raises 429 if limit reached)
+    conv_id = _get_or_create_conversation(conn, workspace_id, conversation_id, message)
+
+    # Load conversation history (only this conversation)
+    history = _load_conversation_history(conn, conv_id)
 
     # Save user message
-    _save_chat_message(conn, workspace_id, "user", message)
+    _save_chat_message(conn, conv_id, workspace_id, "user", message)
+
+    # Get remaining turns to send in first SSE event
+    turns = conn.execute("SELECT user_turns FROM conversations WHERE id = ?", (conv_id,)).fetchone()
+    remaining = MAX_USER_TURNS - (turns["user_turns"] if turns else 0)
 
     def event_generator():
+        # First event: metadata (conversation_id, turns_remaining)
+        yield f"data: {{\"meta\": {{\"conversation_id\": {conv_id}, \"turns_remaining\": {remaining}}}}}\n\n"
+
         full_response = []
         try:
             for chunk in chat_stream_fn(message, history, conn):
                 full_response.append(chunk)
-                # SSE format: data: <text>\n\n
                 yield f"data: {chunk}\n\n"
             yield "data: [DONE]\n\n"
 
@@ -454,7 +512,7 @@ async def chat_stream_endpoint(
             complete_text = "".join(full_response)
             if complete_text and not complete_text.startswith("ERROR:"):
                 citations = parse_citations(complete_text)
-                _save_chat_message(conn, workspace_id, "assistant", complete_text, citations)
+                _save_chat_message(conn, conv_id, workspace_id, "assistant", complete_text, citations)
         except Exception as e:
             yield f"data: ERROR: {e}\n\n"
             yield "data: [DONE]\n\n"
@@ -465,9 +523,74 @@ async def chat_stream_endpoint(
         headers={
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",  # Disable nginx buffering
+            "X-Accel-Buffering": "no",
         },
     )
+
+
+# ── Conversation management ──────────────────────────────────────────────
+
+@app.get("/api/conversations")
+def list_conversations(
+    workspace_id: int = Query(default=1),
+    limit: int = Query(default=20),
+    conn=Depends(get_db_conn),
+):
+    """List conversations in a workspace, newest first."""
+    rows = conn.execute(
+        """SELECT id, workspace_id, title, user_turns, created_at, updated_at
+           FROM conversations
+           WHERE workspace_id = ?
+           ORDER BY updated_at DESC LIMIT ?""",
+        (workspace_id, limit),
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+@app.get("/api/conversations/{conversation_id}/messages")
+def get_conversation_messages(
+    conversation_id: int,
+    conn=Depends(get_db_conn),
+):
+    """Return all messages in a conversation."""
+    rows = conn.execute(
+        """SELECT id, role, content, citations, created_at
+           FROM chat_messages
+           WHERE conversation_id = ?
+           ORDER BY created_at ASC""",
+        (conversation_id,),
+    ).fetchall()
+
+    messages = []
+    for r in rows:
+        msg = {
+            "id": r["id"],
+            "role": r["role"],
+            "content": r["content"],
+            "created_at": r["created_at"],
+        }
+        try:
+            msg["citations"] = json.loads(r["citations"]) if r["citations"] else []
+        except (json.JSONDecodeError, TypeError):
+            msg["citations"] = []
+        messages.append(msg)
+
+    # Include conversation metadata
+    conv = conn.execute(
+        "SELECT user_turns FROM conversations WHERE id = ?", (conversation_id,)
+    ).fetchone()
+    turns_remaining = MAX_USER_TURNS - (conv["user_turns"] if conv else 0)
+
+    return {"messages": messages, "turns_remaining": turns_remaining, "conversation_id": conversation_id}
+
+
+@app.delete("/api/conversations/{conversation_id}")
+def delete_conversation(conversation_id: int, conn=Depends(get_db_conn)):
+    """Delete a conversation and its messages."""
+    conn.execute("DELETE FROM chat_messages WHERE conversation_id = ?", (conversation_id,))
+    conn.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
+    conn.commit()
+    return {"deleted": True, "conversation_id": conversation_id}
 
 
 @app.get("/api/chat/history")
@@ -476,32 +599,37 @@ def chat_history(
     limit: int = Query(default=50),
     conn=Depends(get_db_conn),
 ):
-    """Return recent chat messages for a workspace."""
+    """Return recent chat messages for a workspace (legacy, returns latest conversation)."""
+    # Find the latest conversation
+    conv = conn.execute(
+        """SELECT id FROM conversations WHERE workspace_id = ?
+           ORDER BY updated_at DESC LIMIT 1""",
+        (workspace_id,),
+    ).fetchone()
+    if not conv:
+        return []
+
     rows = conn.execute(
-        """SELECT id, workspace_id, role, content, citations, created_at
+        """SELECT id, role, content, citations, created_at
            FROM chat_messages
-           WHERE workspace_id = ?
-           ORDER BY created_at DESC LIMIT ?""",
-        (workspace_id, limit),
+           WHERE conversation_id = ?
+           ORDER BY created_at ASC LIMIT ?""",
+        (conv["id"], limit),
     ).fetchall()
 
     messages = []
-    for r in reversed(rows):
+    for r in rows:
         msg = {
             "id": r["id"],
             "role": r["role"],
             "content": r["content"],
             "created_at": r["created_at"],
         }
-        if r["citations"]:
-            try:
-                msg["citations"] = json.loads(r["citations"])
-            except (json.JSONDecodeError, TypeError):
-                msg["citations"] = []
-        else:
+        try:
+            msg["citations"] = json.loads(r["citations"]) if r["citations"] else []
+        except (json.JSONDecodeError, TypeError):
             msg["citations"] = []
         messages.append(msg)
-
     return messages
 
 
@@ -510,11 +638,14 @@ def clear_chat_history(
     workspace_id: int = Query(default=1),
     conn=Depends(get_db_conn),
 ):
-    """Clear chat history for a workspace."""
-    conn.execute(
-        "DELETE FROM chat_messages WHERE workspace_id = ?",
-        (workspace_id,),
-    )
+    """Clear all conversations in a workspace."""
+    conv_ids = [r["id"] for r in conn.execute(
+        "SELECT id FROM conversations WHERE workspace_id = ?", (workspace_id,)
+    ).fetchall()]
+    if conv_ids:
+        placeholders = ",".join("?" * len(conv_ids))
+        conn.execute(f"DELETE FROM chat_messages WHERE conversation_id IN ({placeholders})", conv_ids)
+        conn.execute(f"DELETE FROM conversations WHERE id IN ({placeholders})", conv_ids)
     conn.commit()
     return {"cleared": True, "workspace_id": workspace_id}
 

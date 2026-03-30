@@ -20,7 +20,7 @@ max_results = 5
 [llm]
 provider = "local"                          # "local" or "anthropic"
 base_url = "http://localhost:11434/v1"      # Ollama default; LM Studio uses :1234/v1
-model = "llama3.1:8b"                       # or whichever model is pulled
+model = "qwen3:8b"                            # 8B model, ~5GB VRAM — safe with RTX 3090
 # For Anthropic (future):
 # provider = "anthropic"
 # api_key_env = "ANTHROPIC_API_KEY"

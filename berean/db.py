@@ -39,6 +39,24 @@ def get_connection(db_path=None) -> sqlite3.Connection:
     return conn
 
 
+def _run_migrations(conn: sqlite3.Connection) -> None:
+    """Run schema migrations before CREATE TABLE statements.
+
+    Each migration is a try/except ALTER TABLE — safe to re-run because
+    adding a column that already exists raises an error we silently catch.
+    Must run BEFORE create_tables() so that indexes on new columns don't fail.
+    """
+    _migrations = [
+        "ALTER TABLE chat_messages ADD COLUMN conversation_id INTEGER REFERENCES conversations(id) ON DELETE CASCADE",
+    ]
+    for sql in _migrations:
+        try:
+            conn.execute(sql)
+            conn.commit()
+        except Exception:
+            pass  # Column already exists — safe to ignore
+
+
 def create_tables(conn: sqlite3.Connection) -> None:
     """
     Create all application tables and indexes if they don't already exist.
@@ -275,17 +293,30 @@ def create_tables(conn: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_doc_chunks_doc ON document_chunks(document_id);
 
-        -- ── Chat messages ────────────────────────────────────────────────────
-        -- Persists chat conversation history per workspace so the user can
-        -- pick up where they left off across sessions.
+        -- ── Chat conversations and messages ─────────────────────────────────
+        -- Each conversation is a short thread (max 5 user questions) within
+        -- a workspace.  After 5 questions the UI forces a new conversation
+        -- to keep context fresh and avoid hallucination drift.
+        CREATE TABLE IF NOT EXISTS conversations (
+            id INTEGER PRIMARY KEY,
+            workspace_id INTEGER DEFAULT 1,
+            title TEXT,             -- auto-generated from first user message
+            user_turns INTEGER DEFAULT 0,  -- count of user messages (max 5)
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_conversations_ws ON conversations(workspace_id, updated_at);
+
         CREATE TABLE IF NOT EXISTS chat_messages (
             id INTEGER PRIMARY KEY,
+            conversation_id INTEGER REFERENCES conversations(id) ON DELETE CASCADE,
             workspace_id INTEGER DEFAULT 1,
             role TEXT,              -- "user" or "assistant"
             content TEXT,
             citations TEXT,         -- JSON array of parsed citation markers
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE INDEX IF NOT EXISTS idx_chat_messages_conv ON chat_messages(conversation_id, created_at);
         CREATE INDEX IF NOT EXISTS idx_chat_messages_ws ON chat_messages(workspace_id, created_at);
 
         -- ── Investigation Canvas ─────────────────────────────────────────────
@@ -346,6 +377,7 @@ def create_tables(conn: sqlite3.Connection) -> None:
     """)
 
 
+
 def get_db() -> sqlite3.Connection:
     """
     Convenience function: open the application's main database, ensure the schema
@@ -358,5 +390,6 @@ def get_db() -> sqlite3.Connection:
     config.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     conn = get_connection(config.DB_PATH)
+    _run_migrations(conn)  # Must run BEFORE create_tables for new column indexes
     create_tables(conn)
     return conn

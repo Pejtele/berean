@@ -522,6 +522,34 @@ def claim_list(status):
         click.echo(f"{item['id']:<5}  {item['status'] or '':<12}  {item['category'] or '':<15}  {claim_text}")
 
 
+# ── ATC commands ──────────────────────────────────────────────────────────────
+
+@cli.command("atc")
+@click.argument("query")
+@click.option("--limit", default=5, help="Max results")
+def atc_cmd(query, limit):
+    """Search the ATC corpus for Darwin's position on a topic."""
+    from berean.core.atc import query_atc
+
+    result = query_atc(query, limit=limit)
+    if not result["available"]:
+        click.echo(result["message"])
+        return
+
+    if not result["results"]:
+        click.echo("No ATC results found.")
+        return
+
+    for i, r in enumerate(result["results"], 1):
+        score_pct = r["score"] * 100
+        title = r["title"] or "Untitled"
+        chunk = r["chunk_text"][:200]
+        click.echo(f"\n[{i}] {title}  ({score_pct:.1f}% match)")
+        click.echo(f"    {chunk}...")
+        if r.get("url"):
+            click.echo(f"    {r['url']}")
+
+
 # ── serve command ─────────────────────────────────────────────────────────────
 
 @cli.command()

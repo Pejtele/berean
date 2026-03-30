@@ -4,6 +4,14 @@ let currentLang = 'pl';  // Default language
 let lastLookupRef = '';   // Last parallel lookup reference
 let lastLookupData = null; // Last parallel lookup result data
 
+// === Chat Conversation State ===
+let currentConversationId = null;   // Active conversation ID (null = will create new)
+let chatTurnsRemaining = 5;         // Turns left in current conversation
+const MAX_CHAT_TURNS = 5;
+
+// === Workspace State ===
+let activeWorkspaceId = 1;
+
 // === Reader State ===
 let readerBook = null;
 let readerChapter = null;
@@ -1029,16 +1037,28 @@ function renderChapter(data) {
             mtText.className = 'reader-mt-text';
             // Render individual words as clickable spans
             if (v.mt.words && v.mt.words.length > 0) {
+                mtText.classList.add('interlinear');
                 v.mt.words.forEach(w => {
-                    const span = document.createElement('span');
-                    span.className = 'reader-word';
-                    span.textContent = w.hebrew || '';
-                    span.dataset.strongs = w.strongs || '';
-                    span.dataset.morph = w.morph || '';
-                    span.dataset.gloss = w.gloss || '';
-                    span.dataset.type = 'mt';
-                    mtText.appendChild(span);
-                    mtText.appendChild(document.createTextNode(' '));
+                    const cell = document.createElement('span');
+                    cell.className = 'reader-word interlinear-cell';
+                    cell.dataset.strongs = w.strongs || '';
+                    cell.dataset.morph = w.morph || '';
+                    cell.dataset.gloss = w.gloss || '';
+                    cell.dataset.type = 'mt';
+
+                    const orig = document.createElement('span');
+                    orig.className = 'interlinear-original';
+                    orig.textContent = w.hebrew || '';
+                    cell.appendChild(orig);
+
+                    if (w.gloss) {
+                        const gloss = document.createElement('span');
+                        gloss.className = 'interlinear-gloss';
+                        gloss.textContent = (w.gloss || '').replace(/<br\s*\/?>/gi, ' ').replace(/\s+/g, ' ').trim();
+                        cell.appendChild(gloss);
+                    }
+
+                    mtText.appendChild(cell);
                 });
             } else {
                 mtText.textContent = v.mt.hebrew_text;
@@ -1057,16 +1077,28 @@ function renderChapter(data) {
             lxxText.className = 'reader-lxx-text';
             // Render individual words as clickable spans
             if (v.lxx.words && v.lxx.words.length > 0) {
+                lxxText.classList.add('interlinear');
                 v.lxx.words.forEach(w => {
-                    const span = document.createElement('span');
-                    span.className = 'reader-word';
-                    span.textContent = w.greek || '';
-                    span.dataset.strongs = w.strongs || '';
-                    span.dataset.morph = w.morph || '';
-                    span.dataset.gloss = w.gloss || '';
-                    span.dataset.type = 'lxx';
-                    lxxText.appendChild(span);
-                    lxxText.appendChild(document.createTextNode(' '));
+                    const cell = document.createElement('span');
+                    cell.className = 'reader-word interlinear-cell';
+                    cell.dataset.strongs = w.strongs || '';
+                    cell.dataset.morph = w.morph || '';
+                    cell.dataset.gloss = w.gloss || '';
+                    cell.dataset.type = 'lxx';
+
+                    const orig = document.createElement('span');
+                    orig.className = 'interlinear-original';
+                    orig.textContent = w.greek || '';
+                    cell.appendChild(orig);
+
+                    if (w.gloss) {
+                        const gloss = document.createElement('span');
+                        gloss.className = 'interlinear-gloss';
+                        gloss.textContent = (w.gloss || '').replace(/<br\s*\/?>/gi, ' ').replace(/\s+/g, ' ').trim();
+                        cell.appendChild(gloss);
+                    }
+
+                    lxxText.appendChild(cell);
                 });
             } else {
                 lxxText.textContent = v.lxx.greek_text;
@@ -1546,7 +1578,7 @@ async function checkChatStatus() {
 
 async function loadChatHistory() {
     try {
-        const resp = await fetch('/api/chat/history?workspace_id=1&limit=50');
+        const resp = await fetch(`/api/chat/history?workspace_id=${activeWorkspaceId}&limit=50`);
         if (!resp.ok) return;
         const messages = await resp.json();
         if (messages.length > 0) {
@@ -1768,6 +1800,12 @@ async function sendChatMessage() {
     const message = input.value.trim();
     if (!message) return;
 
+    // Check if conversation limit reached
+    if (chatTurnsRemaining <= 0) {
+        appendChatMessage('assistant', 'This conversation has reached its 5-question limit. Start a new conversation to continue researching.');
+        return;
+    }
+
     // Add user message to UI
     appendChatMessage('user', message);
     input.value = '';
@@ -1785,7 +1823,10 @@ async function sendChatMessage() {
 
     // Use SSE for streaming
     try {
-        const url = `/api/chat/stream?message=${encodeURIComponent(message)}&workspace_id=1`;
+        let url = `/api/chat/stream?message=${encodeURIComponent(message)}&workspace_id=${activeWorkspaceId}`;
+        if (currentConversationId) {
+            url += `&conversation_id=${currentConversationId}`;
+        }
         const eventSource = new EventSource(url);
 
         let assistantText = '';
@@ -1797,8 +1838,8 @@ async function sendChatMessage() {
                 eventSource.close();
                 showChatTyping(false);
                 sendBtn.disabled = false;
-                // Parse citations in the final message
                 parseChatCitations(msgEl);
+                updateChatTurnsUI();
                 return;
             }
 
@@ -1807,11 +1848,25 @@ async function sendChatMessage() {
                 showChatTyping(false);
                 sendBtn.disabled = false;
                 textEl.innerHTML = `<span style="color: #d9a04a">${escapeHtml(event.data)}</span>`;
-                // Fall back to non-streaming if it was a connection issue
                 if (!chatLLMAvailable) {
                     fallbackChatContext(message, textEl);
                 }
                 return;
+            }
+
+            // Check for meta event (first event with conversation info)
+            if (event.data.startsWith('{')) {
+                try {
+                    const meta = JSON.parse(event.data);
+                    if (meta.meta) {
+                        currentConversationId = meta.meta.conversation_id;
+                        chatTurnsRemaining = meta.meta.turns_remaining;
+                        updateChatTurnsUI();
+                        return;
+                    }
+                } catch (e) {
+                    // Not JSON meta, treat as normal text
+                }
             }
 
             assistantText += event.data;
@@ -1823,7 +1878,6 @@ async function sendChatMessage() {
             eventSource.close();
             showChatTyping(false);
             sendBtn.disabled = false;
-            // If we haven't received any text, fall back
             if (!assistantText) {
                 fallbackChatContext(message, textEl);
             }
@@ -1831,19 +1885,71 @@ async function sendChatMessage() {
     } catch (err) {
         showChatTyping(false);
         sendBtn.disabled = false;
-        // Fallback to non-streaming
         fallbackChat(message);
     }
 }
 
+function updateChatTurnsUI() {
+    let indicator = document.getElementById('chat-turns-indicator');
+    if (!indicator) {
+        // Create the indicator above the input area
+        indicator = document.createElement('div');
+        indicator.id = 'chat-turns-indicator';
+        indicator.style.cssText = 'padding: 0.25rem 0.75rem; font-size: 0.7rem; color: #8a9ab5; text-align: center;';
+        const inputArea = document.querySelector('.chat-input-area');
+        if (inputArea) inputArea.parentNode.insertBefore(indicator, inputArea);
+    }
+
+    if (chatTurnsRemaining <= 0) {
+        indicator.innerHTML = '<span style="color: #d9a04a;">Conversation limit reached.</span> <a href="#" id="chat-new-conv" style="color: #4a90d9;">Start new conversation</a>';
+        document.getElementById('chat-new-conv')?.addEventListener('click', (e) => {
+            e.preventDefault();
+            startNewConversation();
+        });
+        // Disable input
+        const input = document.getElementById('chat-input');
+        if (input) { input.disabled = true; input.placeholder = 'Start a new conversation to continue'; }
+        const sendBtn = document.getElementById('chat-send');
+        if (sendBtn) sendBtn.disabled = true;
+    } else {
+        indicator.textContent = `${chatTurnsRemaining}/${MAX_CHAT_TURNS} questions remaining`;
+        const input = document.getElementById('chat-input');
+        if (input) { input.disabled = false; input.placeholder = 'Ask about the text...'; }
+    }
+}
+
+function startNewConversation() {
+    currentConversationId = null;
+    chatTurnsRemaining = MAX_CHAT_TURNS;
+    const container = document.getElementById('chat-messages');
+    container.innerHTML = `
+        <div class="chat-welcome">
+            <p>New conversation started.</p>
+            <p class="chat-welcome-hint">Ask about any passage, word, or theological topic.</p>
+        </div>
+    `;
+    updateChatTurnsUI();
+    const input = document.getElementById('chat-input');
+    if (input) { input.disabled = false; input.focus(); }
+}
+
 async function fallbackChat(message) {
     try {
+        const body = { message, workspace_id: activeWorkspaceId };
+        if (currentConversationId) body.conversation_id = currentConversationId;
+
         const resp = await fetch('/api/chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message, workspace_id: 1 }),
+            body: JSON.stringify(body),
         });
         const data = await resp.json();
+
+        if (data.conversation_id) currentConversationId = data.conversation_id;
+        if (data.turns_remaining !== undefined) {
+            chatTurnsRemaining = data.turns_remaining;
+            updateChatTurnsUI();
+        }
 
         if (data.response) {
             const msgEl = appendChatMessage('assistant', data.response);
@@ -1877,18 +1983,101 @@ function fallbackChatContext(message, textEl, summary) {
 }
 
 async function clearChatHistory() {
+    startNewConversation();
+}
+
+async function loadConversationList() {
     try {
-        await fetch('/api/chat/history?workspace_id=1', { method: 'DELETE' });
-        const container = document.getElementById('chat-messages');
-        container.innerHTML = `
-            <div class="chat-welcome">
-                <p>Ask about any passage, word, or theological topic.</p>
-                <p class="chat-welcome-hint">Try: "What does Deuteronomy 32:8 say about the divine council?"</p>
-            </div>
-        `;
+        const resp = await fetch(`/api/conversations?workspace_id=${activeWorkspaceId}&limit=20`);
+        const conversations = await resp.json();
+        showConversationPicker(conversations);
     } catch (err) {
-        console.error('Failed to clear chat history:', err);
+        console.error('Failed to load conversations:', err);
     }
+}
+
+async function loadConversation(convId) {
+    try {
+        const resp = await fetch(`/api/conversations/${convId}/messages`);
+        const data = await resp.json();
+
+        currentConversationId = data.conversation_id;
+        chatTurnsRemaining = data.turns_remaining;
+
+        // Clear and re-render messages
+        const container = document.getElementById('chat-messages');
+        container.innerHTML = '';
+
+        data.messages.forEach(msg => {
+            const msgEl = appendChatMessage(msg.role, msg.content);
+            if (msg.role === 'assistant') parseChatCitations(msgEl);
+        });
+
+        updateChatTurnsUI();
+        hideConversationPicker();
+        scrollChatToBottom();
+    } catch (err) {
+        console.error('Failed to load conversation:', err);
+    }
+}
+
+function showConversationPicker(conversations) {
+    // Remove existing picker
+    hideConversationPicker();
+
+    const picker = document.createElement('div');
+    picker.id = 'conversation-picker';
+    picker.style.cssText = 'position: absolute; top: 2.5rem; right: 0; left: 0; background: #1a1f2e; border: 1px solid #2a3040; border-radius: 6px; z-index: 100; max-height: 300px; overflow-y: auto; box-shadow: 0 4px 12px rgba(0,0,0,0.3);';
+
+    // New conversation option
+    const newBtn = document.createElement('div');
+    newBtn.style.cssText = 'padding: 0.6rem 0.75rem; cursor: pointer; border-bottom: 1px solid #2a3040; color: #4a90d9; font-size: 0.8rem; font-weight: 600;';
+    newBtn.textContent = '+ New conversation';
+    newBtn.addEventListener('click', () => { startNewConversation(); hideConversationPicker(); });
+    picker.appendChild(newBtn);
+
+    if (conversations.length === 0) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'padding: 0.75rem; color: #666; font-size: 0.75rem; text-align: center;';
+        empty.textContent = 'No previous conversations';
+        picker.appendChild(empty);
+    } else {
+        conversations.forEach(conv => {
+            const item = document.createElement('div');
+            item.style.cssText = 'padding: 0.5rem 0.75rem; cursor: pointer; border-bottom: 1px solid #1e2535; font-size: 0.75rem;';
+            item.addEventListener('mouseenter', () => item.style.background = '#252b3d');
+            item.addEventListener('mouseleave', () => item.style.background = 'transparent');
+
+            const title = document.createElement('div');
+            title.style.cssText = 'color: #c8d0e0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;';
+            title.textContent = conv.title || 'Untitled';
+            item.appendChild(title);
+
+            const meta = document.createElement('div');
+            meta.style.cssText = 'color: #5a6a80; font-size: 0.65rem; margin-top: 2px;';
+            const date = new Date(conv.updated_at).toLocaleDateString();
+            meta.textContent = `${conv.user_turns}/${MAX_CHAT_TURNS} questions \u00B7 ${date}`;
+            item.appendChild(meta);
+
+            const isActive = conv.id === currentConversationId;
+            if (isActive) item.style.borderLeft = '3px solid #4a90d9';
+
+            item.addEventListener('click', () => loadConversation(conv.id));
+            picker.appendChild(item);
+        });
+    }
+
+    // Insert into chat panel header
+    const chatHeader = document.querySelector('.chat-panel .chat-header');
+    if (chatHeader) {
+        chatHeader.style.position = 'relative';
+        chatHeader.appendChild(picker);
+    }
+}
+
+function hideConversationPicker() {
+    const existing = document.getElementById('conversation-picker');
+    if (existing) existing.remove();
 }
 
 // Chat event listeners
@@ -1909,7 +2098,13 @@ document.getElementById('chat-input').addEventListener('input', (e) => {
 });
 
 document.getElementById('chat-clear').addEventListener('click', () => {
-    clearChatHistory();
+    // Toggle conversation picker (shows history + new conversation option)
+    const existing = document.getElementById('conversation-picker');
+    if (existing) {
+        hideConversationPicker();
+    } else {
+        loadConversationList();
+    }
 });
 
 
@@ -2373,7 +2568,7 @@ async function fireDiscovery(actionType, context) {
             body: JSON.stringify({
                 action_type: actionType,
                 context: context,
-                workspace_id: 1
+                workspace_id: activeWorkspaceId
             })
         });
         const data = await resp.json();
@@ -2421,7 +2616,7 @@ function renderDiscoveries(discoveries) {
                     body: JSON.stringify({
                         source_type: card.dataset.sourceType,
                         source_id: card.dataset.sourceId,
-                        workspace_id: 1
+                        workspace_id: activeWorkspaceId
                     })
                 });
             } catch (err) { /* ignore */ }
@@ -2473,9 +2668,84 @@ document.getElementById('discoveries-header').addEventListener('click', () => {
 });
 
 
+// === Workspace Management ===
+
+async function loadWorkspaces() {
+    try {
+        const resp = await fetch('/api/workspaces');
+        const workspaces = await resp.json();
+        const select = document.getElementById('workspace-select');
+        select.innerHTML = '';
+        workspaces.forEach(ws => {
+            const opt = document.createElement('option');
+            opt.value = ws.id;
+            opt.textContent = ws.name;
+            if (ws.id === activeWorkspaceId) opt.selected = true;
+            select.appendChild(opt);
+        });
+    } catch (err) {
+        console.error('Failed to load workspaces:', err);
+    }
+}
+
+function switchWorkspace(wsId) {
+    activeWorkspaceId = wsId;
+    // Reset conversation state
+    currentConversationId = null;
+    chatTurnsRemaining = MAX_CHAT_TURNS;
+    // Reload workspace-scoped data
+    loadDocuments();
+    loadChatHistory();
+    startNewConversation();
+}
+
+document.getElementById('workspace-select').addEventListener('change', (e) => {
+    switchWorkspace(parseInt(e.target.value));
+});
+
+document.getElementById('workspace-new').addEventListener('click', () => {
+    const switcher = document.querySelector('.workspace-switcher');
+    // If input already showing, ignore
+    if (document.getElementById('workspace-name-input')) return;
+
+    const input = document.createElement('input');
+    input.id = 'workspace-name-input';
+    input.type = 'text';
+    input.placeholder = 'Workspace name...';
+    input.style.cssText = 'background: #1a1f2e; color: #c8d0e0; border: 1px solid #4a90d9; border-radius: 4px; padding: 0.25rem 0.5rem; font-size: 0.75rem; width: 140px; outline: none;';
+    switcher.appendChild(input);
+    input.focus();
+
+    async function createWorkspace() {
+        const name = input.value.trim();
+        input.remove();
+        if (!name) return;
+        try {
+            const resp = await fetch('/api/workspaces', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name }),
+            });
+            const ws = await resp.json();
+            await loadWorkspaces();
+            document.getElementById('workspace-select').value = ws.id;
+            switchWorkspace(ws.id);
+        } catch (err) {
+            console.error('Failed to create workspace:', err);
+        }
+    }
+
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') createWorkspace();
+        if (e.key === 'Escape') input.remove();
+    });
+    input.addEventListener('blur', createWorkspace);
+});
+
 // === Init ===
 
 document.addEventListener('DOMContentLoaded', () => {
+    loadWorkspaces();
     loadDivergenceBrowser();
     loadBooks();
     loadStats();
